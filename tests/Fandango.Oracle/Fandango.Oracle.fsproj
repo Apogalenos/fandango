@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>What tests share to judge Fandango against its oracles: samples compared bit for bit, a phrase rendered through Fonia, the reference piece written by hand against Fonia.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Oracle.fs" />
+    <Compile Include="ReferencePiece.fs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+# Components that must stay pure: no file, network, thread, clock or randomness API outside a port, no runtime code
+# generation, no P/Invoke. One component (its folder name under src/) per line.
+Fandango.Kernel
+Fandango.Written
+Fandango.Lowering

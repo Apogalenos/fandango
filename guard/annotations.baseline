@@ -1,0 +1,9 @@
+# Type annotations allowed per F# file (the rules "Types are inferred"). Types are inferred (Hindley-Milner): an
+# annotation is the last resort, after restructuring so the type flows from the code. A file not listed may have
+# none. A count may only go down; raising one is a reviewed change whose reason goes in the commit message.
+#
+# path                    annotations   reason
+src/Fandango.Kernel/Chance.fs 1 the list of bytes: uint64 is inline and generic, so nothing before the fold fixes the element type as byte
+src/Fandango.Written/Units.fs 4 a unit of measure on a parameter cannot be inferred: the verbs take int<step>, int<hit>, int<bar> and float<beat>, and each is read once here so that no other file annotates
+src/Fandango.Lowering/Song.fs 1 the tempo is a float of the unit bpm that nothing before the call can fix
+src/Fandango.Offline/Offline.fs 1 File.WriteAllBytes has an overload on a span and one on an array and the bytes of the writer are a read-only memory

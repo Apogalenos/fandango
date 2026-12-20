@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-60 40 760 760" fill="none">
+<title>Fandango</title>
+<defs>
+<linearGradient id="blue" x1="390" y1="130.0" x2="100" y2="610" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#50D5FF"/><stop offset="0.32" stop-color="#1BA8FF"/><stop offset="0.68" stop-color="#0875EE"/><stop offset="1" stop-color="#0648C8"/></linearGradient>
+<linearGradient id="blueFold" x1="170" y1="492" x2="422" y2="758" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#032A80"/><stop offset="0.35" stop-color="#0747AD"/><stop offset="0.72" stop-color="#1169E2"/><stop offset="1" stop-color="#2996FF"/></linearGradient>
+<linearGradient id="purple" x1="387" y1="74.0" x2="805" y2="541" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E7A8FF"/><stop offset="0.38" stop-color="#C77AF4"/><stop offset="0.74" stop-color="#A14FDF"/><stop offset="1" stop-color="#7228B9"/></linearGradient>
+<linearGradient id="purpleFold" x1="735" y1="476" x2="567" y2="663" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#48117F"/><stop offset="0.42" stop-color="#7024B3"/><stop offset="0.75" stop-color="#A04AE2"/><stop offset="1" stop-color="#C17AF7"/></linearGradient>
+</defs>
+<g transform="translate(-260.0 21)">
+<path d="M697 450L740 492Q770 524 746 562L689 645Q675 663 656 663H546Q526 663 538 644Z" fill="url(#purpleFold)"/>
+<path d="M363.5 74.0H491.4Q509.4 74.0 522.5 88.0L702 280L831 418Q861 450 832 482L746 574Q772 537 739 499L563 308L358.5 86.0Q347.5 74.0 363.5 74.0Z" fill="url(#purple)"/>
+</g>
+<path d="M228 469L486 740Q498 758 478 758H310Q279 758 256 735L155 629Q130 601 149 573Z" fill="url(#blueFold)"/>
+<path d="M344.0 143.0H527.0Q506.0 143.0 482.0 168.0L164 550Q132 584 148 611L54 507Q24 474 53 435L281.0 173.0Q307.0 143.0 344.0 143.0Z" fill="url(#blue)"/>
+</svg>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the oracles' support on arrays built by hand and on counts worked out by hand.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Oracle/Fandango.Oracle.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="SamplesTests.fs" />
+    <Compile Include="RenderedTests.fs" />
+    <Compile Include="ReferencePieceTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

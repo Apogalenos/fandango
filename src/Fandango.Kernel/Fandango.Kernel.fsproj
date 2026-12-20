@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The stand-in pattern kernel: exact time, spans, events with identity, the pattern tree, its query and chance as data. It knows nothing of Fonia's sounds.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Faults.fs" />
+    <Compile Include="Numbers.fs" />
+    <Compile Include="Time.fs" />
+    <Compile Include="Span.fs" />
+    <Compile Include="Event.fs" />
+    <Compile Include="Chance.fs" />
+    <Compile Include="Pattern.fsi" />
+    <Compile Include="Pattern.fs" />
+  </ItemGroup>
+</Project>

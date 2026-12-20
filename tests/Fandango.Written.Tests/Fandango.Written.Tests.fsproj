@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks written music against closed forms with exact rational times, written out by hand.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Written/Fandango.Written.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Fixtures.fs" />
+    <Compile Include="NotesTests.fs" />
+    <Compile Include="HitsTests.fs" />
+    <Compile Include="PartVerbsTests.fs" />
+    <Compile Include="SectionsTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

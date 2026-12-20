@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <FoniaFrom Condition="'$(FoniaFrom)' == ''">Package</FoniaFrom>
+    <FoniaVersion Condition="'$(FoniaVersion)' == ''">1.0.0-alpha.1</FoniaVersion>
+    <FoniaCheckout Condition="'$(FoniaCheckout)' == ''">$(HOME)/Documents/Projects/Fonia</FoniaCheckout>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UsesFonia)' == 'true' And '$(FoniaFrom)' == 'Package'">
+    <PackageReference Include="Fonia" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UsesFonia)' == 'true' And '$(FoniaFrom)' == 'Source'">
+    <ProjectReference Include="$(FoniaCheckout)/src/Fonia.Play/Fonia.Play.fsproj" />
+  </ItemGroup>
+</Project>

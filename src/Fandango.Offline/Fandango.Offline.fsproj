@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>A song rendered offline and written as a WAV file: the one effect of the written layer.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Lowering/Fandango.Lowering.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Offline.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Offline.Tests" />
+  </ItemGroup>
+</Project>

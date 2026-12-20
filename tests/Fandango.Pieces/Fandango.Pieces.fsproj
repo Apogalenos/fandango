@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Pieces of music written by hand against Fonia alone, the expected side of the second oracle. It does not reference Fandango.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Sounds.fs" />
+    <Compile Include="Hand.fs" />
+    <Compile Include="WholeSong.fs" />
+  </ItemGroup>
+</Project>

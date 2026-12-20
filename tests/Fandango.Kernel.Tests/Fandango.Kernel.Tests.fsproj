@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the stand-in kernel against closed forms written out by hand and against the laws of a pattern as properties.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Kernel/Fandango.Kernel.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Fixtures.fs" />
+    <Compile Include="TimeTests.fs" />
+    <Compile Include="SpanTests.fs" />
+    <Compile Include="Recipes.fs" />
+    <Compile Include="PatternTests.fs" />
+    <Compile Include="MovingTests.fs" />
+    <Compile Include="ChanceTests.fs" />
+    <Compile Include="PatternLawTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

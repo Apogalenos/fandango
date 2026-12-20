@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Written music: notes, chords and hits as parts, parts moved in time, and parts together as sections. Pure.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Kernel/Fandango.Kernel.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Units.fs" />
+    <Compile Include="Strike.fs" />
+    <Compile Include="Part.fs" />
+    <Compile Include="Notes.fs" />
+    <Compile Include="Sections.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Written.Tests" />
+  </ItemGroup>
+</Project>

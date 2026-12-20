@@ -1,0 +1,2 @@
+# Files allowed to mutate state: `mutable`, `<-`, NativePtr, Unsafe, NativeMemory.
+# One path per line, with the measurement or reason that justifies it after a `#`.

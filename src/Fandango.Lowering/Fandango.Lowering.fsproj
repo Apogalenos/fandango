@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>A span of written music asked of the kernel and turned into a Fonia phrase; songs as values. Pure.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Written/Fandango.Written.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="SongFault.fs" />
+    <Compile Include="Lower.fs" />
+    <Compile Include="Song.fs" />
+    <Compile Include="Lowered.fs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+# Names that keep their owner's spelling (the rules "British spelling"). One per line:
+#   Token            allowed anywhere
+#   path Token       allowed only in that file
+# Words in ALL CAPITALS are always allowed.
+PackageLicenseExpression
+Initialize
+Finalize

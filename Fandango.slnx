@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fandango.Kernel/Fandango.Kernel.fsproj" />
+    <Project Path="src/Fandango.Lowering/Fandango.Lowering.fsproj" />
+    <Project Path="src/Fandango.Offline/Fandango.Offline.fsproj" />
+    <Project Path="src/Fandango.Written/Fandango.Written.fsproj" />
+    <Project Path="src/Fandango/Fandango.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fandango.Fonia.Tests/Fandango.Fonia.Tests.fsproj" />
+    <Project Path="tests/Fandango.Lowering.Tests/Fandango.Lowering.Tests.fsproj" />
+    <Project Path="tests/Fandango.Offline.Tests/Fandango.Offline.Tests.fsproj" />
+    <Project Path="tests/Fandango.Pieces/Fandango.Pieces.fsproj" />
+    <Project Path="tests/Fandango.Written.Tests/Fandango.Written.Tests.fsproj" />
+    <Project Path="tests/Fandango.Kernel.Tests/Fandango.Kernel.Tests.fsproj" />
+    <Project Path="tests/Fandango.Oracle.Tests/Fandango.Oracle.Tests.fsproj" />
+    <Project Path="tests/Fandango.Oracle/Fandango.Oracle.fsproj" />
+    <Project Path="tests/Fandango.Session.Smoke.Tests/Fandango.Session.Smoke.Tests.fsproj" />
+  </Folder>
+</Solution>

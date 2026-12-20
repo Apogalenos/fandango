@@ -1,0 +1,10 @@
+bin/
+obj/
+results/
+TestResults/
+.vs/
+.idea/
+*.user
+.DS_Store
+docs/songs/*.wav
+README-preview.html

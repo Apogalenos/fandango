@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks that a song is rendered and written as the same bytes that Fonia writes for the same music made by hand, and that a bad path is a fault.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Offline/Fandango.Offline.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+    <ProjectReference Include="../Fandango.Oracle/Fandango.Oracle.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="FileTests.fs" />
+    <Compile Include="WholeSongTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Proves by trial what a live session may rely on under F# Interactive: a child dotnet fsi is fed submissions and its answers are read.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ChildSession.fs" />
+    <Compile Include="SessionTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

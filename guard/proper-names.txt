@@ -1,0 +1,6 @@
+# Phrases that are names and keep their owner's spelling inside Markdown prose (the rules "British spelling").
+# Case matters.
+Apache License
+MIT License
+Software License
+Public License
