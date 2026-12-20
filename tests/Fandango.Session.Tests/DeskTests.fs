@@ -131,7 +131,7 @@ let ``a solo of a place that was never played is in the set and has no holdings`
 
 [<Fact>]
 /// <summary>
-/// A level of minus three decibels is stored from the next beat, as the orchestrator's ruling 3 has it.
+/// A level of minus three decibels is stored from the next beat.
 /// </summary>
 let ``a level is stored from the next beat`` () =
     let session, reply = empty |> given (rat 11 2) (Level(bass, -3.0<dB>))

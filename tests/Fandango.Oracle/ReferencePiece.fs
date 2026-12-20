@@ -48,7 +48,7 @@ module ReferencePiece =
     /// <param name="count">The number of bars.</param>
     /// <returns>The phrase.</returns>
     /// <remarks>
-    /// The kick is not on Fonia's surface yet, so it is built from the lower layer exactly as the kick of the owner's trance-short.fsx is. Only the bars are here: the changing of the bass while it plays is the session's, not Fonia's.
+    /// The kick is not on Fonia's surface yet, so it is built from the lower layer exactly as the kick of the reference piece is. Only the bars are here: the changing of the bass while it plays is the session's, not Fonia's.
     /// </remarks>
     /// <example>
     /// <code>
