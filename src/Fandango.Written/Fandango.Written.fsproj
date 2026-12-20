@@ -6,15 +6,19 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Fandango.Kernel/Fandango.Kernel.fsproj" />
+    <ProjectReference Include="../Fandango.Reading/Fandango.Reading.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Units.fs" />
     <Compile Include="Strike.fs" />
+    <Compile Include="Texts.fs" />
     <Compile Include="Part.fs" />
+    <Compile Include="Figure.fs" />
     <Compile Include="Notes.fs" />
     <Compile Include="Sections.fs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fandango.Written.Tests" />
+    <InternalsVisibleTo Include="Fandango.Lowering.Tests" />
   </ItemGroup>
 </Project>

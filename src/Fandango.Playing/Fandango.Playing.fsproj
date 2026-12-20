@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The live verbs of the session: the one cell that holds the session, the home it is kept in, and the desk and change verbs that act on it. Nothing here makes a sound; the binding to Fonia's player is a later slice.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Session/Fandango.Session.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Cell.fs" />
+    <Compile Include="Home.fs" />
+    <Compile Include="Verbs.fs" />
+    <Compile Include="Band.fs" />
+    <Compile Include="PartVerbs.fs" />
+    <Compile Include="Live.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Playing.Tests" />
+  </ItemGroup>
+</Project>

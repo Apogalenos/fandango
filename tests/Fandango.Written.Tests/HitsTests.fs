@@ -62,4 +62,4 @@ let ``every pair of hits and steps gives that many hits to the bar`` () =
 /// A hit is a strike with no pitch of its own.
 /// </summary>
 let ``a hit is struck on its sound`` () =
-    agree ([ Struck pluck ], pluck |> Hits.evenly 1<hit> 4<step> |> onsetsOf 0 1 |> List.map fst)
+    agree ([ Struck(pluck, Normal) ], pluck |> Hits.evenly 1<hit> 4<step> |> onsetsOf 0 1 |> List.map fst)

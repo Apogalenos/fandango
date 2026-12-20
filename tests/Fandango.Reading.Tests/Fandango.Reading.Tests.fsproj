@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the reader of the texts against values written out by hand, faults with their exact places, damaged texts and laws.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Reading/Fandango.Reading.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Fixtures.fs" />
+    <Compile Include="NotesTests.fs" />
+    <Compile Include="HitsTests.fs" />
+    <Compile Include="SentenceTests.fs" />
+    <Compile Include="DamageTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

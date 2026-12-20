@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>Fandango</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <UsesFonia>true</UsesFonia>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
-    <Description>Write music in F#: typed notes, rhythms, parts, sections and whole songs, rendered to a file by the Fonia sound engine.</Description>
+    <Description>A notation for writing music in F# on the Fonia sound engine: notes and rhythms as typed values or as text, groove and chance, sections and whole songs rendered to a file.</Description>
     <Copyright>Copyright 2026 The Fandango Authors</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

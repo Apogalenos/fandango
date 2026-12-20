@@ -5,3 +5,5 @@
 PackageLicenseExpression
 Initialize
 Finalize
+tests/Fandango.Playing.Tests/Serial.fs Behavior
+tests/Fandango.Playing.Tests/Serial.fs Parallelization

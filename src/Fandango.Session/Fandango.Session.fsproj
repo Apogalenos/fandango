@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The pure half of the live session: what each place of the band plays as a value, moved by total functions, the window ahead, the take and the step. It calls no port.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Written/Fandango.Written.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Types.fs" />
+    <Compile Include="Timeline.fs" />
+    <Compile Include="Landing.fs" />
+    <Compile Include="Clock.fs" />
+    <Compile Include="Placement.fs" />
+    <Compile Include="Decide.fs" />
+    <Compile Include="Session.fs" />
+    <Compile Include="Take.fs" />
+    <Compile Include="Window.fs" />
+    <Compile Include="Ports.fs" />
+    <Compile Include="Step.fs" />
+    <Compile Include="Simulation.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Session.Tests" />
+    <InternalsVisibleTo Include="Fandango.Playing" />
+  </ItemGroup>
+</Project>

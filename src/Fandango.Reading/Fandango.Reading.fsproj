@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The reader of the texts: a text of notes or of hits becomes a typed value, or every fault found in it, each with its place. Pure.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Values.fs" />
+    <Compile Include="Faults.fs" />
+    <Compile Include="Lexing.fs" />
+    <Compile Include="Reading.fs" />
+    <Compile Include="NoteWords.fs" />
+    <Compile Include="NotesReader.fs" />
+    <Compile Include="HitWords.fs" />
+    <Compile Include="HitsReader.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Reading.Tests" />
+  </ItemGroup>
+</Project>

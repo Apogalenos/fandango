@@ -11,6 +11,8 @@
   <ItemGroup>
     <Compile Include="FileTests.fs" />
     <Compile Include="WholeSongTests.fs" />
+    <Compile Include="TextSongTests.fs" />
+    <Compile Include="ReadmeExamplesTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FsCheck" />

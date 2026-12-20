@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the live verbs against a test cell and a simulated clock: every approved live line, as typed, gives the session that the command built by hand gives, and a child dotnet fsi types them.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Playing/Fandango.Playing.fsproj" />
+    <ProjectReference Include="../Fandango.Session.Tests/Fandango.Session.Tests.fsproj" />
+    <ProjectReference Include="../Fandango.Session.Smoke.Tests/Fandango.Session.Smoke.Tests.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+    <ProjectReference Include="../Fandango.Oracle/Fandango.Oracle.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Serial.fs" />
+    <Compile Include="Driver.fs" />
+    <Compile Include="CellTests.fs" />
+    <Compile Include="VerbTests.fs" />
+    <Compile Include="LiveVerbTests.fs" />
+    <Compile Include="ShortNamesTests.fs" />
+    <Compile Include="ChildTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

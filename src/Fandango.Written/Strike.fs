@@ -5,11 +5,19 @@ open Fonia.Music
 open Fandango.Kernel
 
 /// <summary>
-/// What a part strikes at one moment: a note played on a sound, or a hit on a sound.
+/// How hard a hit is struck: as written, or softly, as a ghost is.
+/// </summary>
+type Level =
+    | Normal
+    | Soft
+
+/// <summary>
+/// What a part strikes at one moment: a note played on a sound, or a hit on a sound at a level.
 /// </summary>
 type Strike =
     | Sounded of Sound * Note
-    | Struck of Sound
+    | Accented of Sound * Note
+    | Struck of Sound * Level
 
 /// <summary>
 /// Why a part cannot be played: each case names the verb and the argument that was refused.
@@ -23,3 +31,10 @@ type PartFault =
     | EndlessInOrder of position: int
     | NothingToPlay of verb: string
     | Refused of verb: string * fault: KernelFault
+    | BarNotInPart of verb: string * bar: int
+    | NoBarsToOrder
+    | GhostsNeedHits
+    | NudgeOutOfRange of given: int
+    | BeatsBelowOne of verb: string * given: int
+    | Unreadable of verb: string * fault: Fandango.Reading.Fault * sentence: string
+    | NothingToStrike of verb: string

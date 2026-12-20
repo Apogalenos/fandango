@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the pure half of the session against closed forms worked by hand in exact fractions, against its laws as properties, and against one offline render of the whole.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Session/Fandango.Session.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+    <ProjectReference Include="../Fandango.Oracle/Fandango.Oracle.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Fixtures.fs" />
+    <Compile Include="Scripts.fs" />
+    <Compile Include="Generated.fs" />
+    <Compile Include="LandingTests.fs" />
+    <Compile Include="ClockTests.fs" />
+    <Compile Include="TimelineTests.fs" />
+    <Compile Include="DeskTests.fs" />
+    <Compile Include="LiveChangeTests.fs" />
+    <Compile Include="TakeTests.fs" />
+    <Compile Include="WindowTests.fs" />
+    <Compile Include="WindowLawTests.fs" />
+    <Compile Include="NudgeTests.fs" />
+    <Compile Include="StepTests.fs" />
+    <Compile Include="SimulatedSessionTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

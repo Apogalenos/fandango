@@ -8,6 +8,9 @@
     <ProjectReference Include="../Fandango.Written/Fandango.Written.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Lowering.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="SongFault.fs" />
     <Compile Include="Lower.fs" />
     <Compile Include="Song.fs" />

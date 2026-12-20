@@ -1,1 +1,2 @@
 # Files that may use a printf-family format, with the reason. One path per line, then the reason.
+tests/Fandango.Reading.Tests/Fixtures.fs the failure message of a test shows both values as they are structured

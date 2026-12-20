@@ -3,3 +3,5 @@
 Fandango.Kernel
 Fandango.Written
 Fandango.Lowering
+Fandango.Reading
+Fandango.Session

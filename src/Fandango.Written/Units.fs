@@ -12,6 +12,9 @@ type step
 [<Measure>]
 type hit
 
+[<Measure>]
+type pct
+
 module internal Units =
 
     /// <summary>
@@ -29,6 +32,34 @@ module internal Units =
     let hitsOf (hits: int<hit>) = int hits
 
     /// <summary>
+    /// A share in per cent as a plain whole number.
+    /// </summary>
+    /// <param name="share">The share.</param>
+    /// <returns>The whole number.</returns>
+    let pctOf (share: int<pct>) = int share
+
+    /// <summary>
+    /// A number of milliseconds as a plain whole number.
+    /// </summary>
+    /// <param name="time">The milliseconds.</param>
+    /// <returns>The whole number.</returns>
+    let msOf (time: int<ms>) = int time
+
+    /// <summary>
+    /// A whole number as a number of bars, for handing to a function written by a user.
+    /// </summary>
+    /// <param name="number">The number, counted from one.</param>
+    /// <returns>The bar.</returns>
+    let barNumbered number = number * 1<bar>
+
+    /// <summary>
+    /// A number of whole beats as a plain whole number.
+    /// </summary>
+    /// <param name="beats">The beats.</param>
+    /// <returns>The whole number.</returns>
+    let wholeBeatsOf (beats: int<beat>) = int beats
+
+    /// <summary>
     /// A number of bars as a plain whole number.
     /// </summary>
     /// <param name="bars">The bars.</param>
@@ -43,12 +74,20 @@ module internal Units =
     let beatsOf (beats: float<beat>) = float beats
 
     /// <summary>
+    /// The beats of one step when a stretch of beats is shared into a count of equal steps.
+    /// </summary>
+    /// <param name="total">The beats shared.</param>
+    /// <param name="count">The count of steps.</param>
+    /// <returns>The beats of one step; nought when the count is not above nought, which the callers refuse before.</returns>
+    let sharing total count =
+        Rational.divide total (Time.ofInt count) |> Option.defaultValue Rational.zero
+
+    /// <summary>
     /// The beats of one step when a bar is shared into a count of equal steps.
     /// </summary>
     /// <param name="count">The count of steps.</param>
     /// <returns>The beats of one step; nought when the count is not above nought, which the callers refuse before.</returns>
-    let share count =
-        Rational.divide Time.beatsPerBar (Time.ofInt count) |> Option.defaultValue Rational.zero
+    let share count = sharing Time.beatsPerBar count
 
     /// <summary>
     /// A float number of beats as an exact fraction, when it is written to a millionth of a beat.

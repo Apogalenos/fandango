@@ -5,8 +5,6 @@ open Fandango.Kernel
 
 module Lowered =
 
-    let private seed = Seed 0UL
-
     /// <summary>
     /// The whole of a song as a Fonia phrase.
     /// </summary>
@@ -23,4 +21,4 @@ module Lowered =
             | Finite(Length.Duration total) ->
                 Span.make Fonia.Music.Rational.zero total
                 |> Result.mapError (fun fault -> [ SpanRefused fault ])
-                |> Result.bind (fun window -> Lower.span seed window (tempo * 1.0<bpm>) pattern)
+                |> Result.bind (fun window -> Lower.span (Song.seedOf song) window (tempo * 1.0<bpm>) pattern)

@@ -11,6 +11,9 @@
   <ItemGroup>
     <Compile Include="PieceTests.fs" />
     <Compile Include="SongTests.fs" />
+    <Compile Include="GroovePieceTests.fs" />
+    <Compile Include="OrderedPieceTests.fs" />
+    <Compile Include="TextPieceTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FsCheck" />

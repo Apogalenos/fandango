@@ -13,6 +13,12 @@
     <Compile Include="HitsTests.fs" />
     <Compile Include="PartVerbsTests.fs" />
     <Compile Include="SectionsTests.fs" />
+    <Compile Include="GrooveTests.fs" />
+    <Compile Include="OrderTests.fs" />
+    <Compile Include="FigureTests.fs" />
+    <Compile Include="OverTests.fs" />
+    <Compile Include="TextTests.fs" />
+    <Compile Include="BoundaryTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FsCheck" />

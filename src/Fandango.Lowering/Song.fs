@@ -7,9 +7,11 @@ open Fandango.Kernel
 /// <summary>
 /// A song: sections one after another at a tempo, or every fault found in making it. A song is a value, equal to another song made the same way.
 /// </summary>
-type Song = private Song of tempo: float * body: Result<Pattern<Strike>, SongFault list>
+type Song = private Song of tempo: float * seed: Seed * body: Result<Pattern<Strike>, SongFault list>
 
 module Song =
+
+    let private defaultSeed = Seed 0UL
 
     /// <summary>
     /// Sections one after another at a tempo.
@@ -27,9 +29,9 @@ module Song =
             | false -> [ TempoNotAbove tempo ]
 
         match own, Bars.inOrder parts with
-        | [], Part.Playable pattern -> Song(tempo, Ok pattern)
-        | _, Part.Playable _ -> Song(tempo, Error own)
-        | _, Part.Faulty faults -> Song(tempo, Error(own @ List.map InPart faults))
+        | [], Part.Playable pattern -> Song(tempo, defaultSeed, Ok pattern)
+        | _, Part.Playable _ -> Song(tempo, defaultSeed, Error own)
+        | _, Part.Faulty faults -> Song(tempo, defaultSeed, Error(own @ List.map InPart faults))
 
     /// <summary>
     /// The tempo and the pattern of a song, or every fault it carries.
@@ -37,8 +39,27 @@ module Song =
     /// <param name="song">The song.</param>
     /// <returns>The tempo and the pattern, or the faults.</returns>
     let (|Made|Faulty|) song =
-        let (Song(tempo, body)) = song
+        let (Song(tempo, _, body)) = song
 
         match body with
         | Ok pattern -> Made(tempo, pattern)
         | Error faults -> Faulty faults
+
+    /// <summary>
+    /// The seed of a song's chance.
+    /// </summary>
+    /// <param name="song">The song.</param>
+    /// <returns>The seed.</returns>
+    let internal seedOf song =
+        let (Song(_, seed, _)) = song
+        seed
+
+    /// <summary>
+    /// A song with another seed for its chance; the music is the same and only the choices of chance differ.
+    /// </summary>
+    /// <param name="seed">The seed.</param>
+    /// <param name="song">The song.</param>
+    /// <returns>The song with that seed.</returns>
+    let internal withSeed seed song =
+        let (Song(tempo, _, body)) = song
+        Song(tempo, seed, body)

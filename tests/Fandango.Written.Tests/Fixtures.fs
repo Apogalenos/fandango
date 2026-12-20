@@ -100,3 +100,13 @@ let pluck = Sounds.pluck
 let bass = Sounds.bass
 
 let fourNotes = [ A3; E4; C4; A4 ]
+
+/// <summary>
+/// How far a part reaches in time.
+/// </summary>
+/// <param name="part">The part, which must be playable.</param>
+/// <returns>Its extent.</returns>
+let extentOf part =
+    match part with
+    | Part.Playable pattern -> Pattern.extent pattern
+    | Part.Faulty faults -> failwith $"{faults}"
