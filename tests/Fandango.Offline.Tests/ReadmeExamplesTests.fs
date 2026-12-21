@@ -5,7 +5,7 @@ open Fonia
 open Fonia.Music
 open Fandango
 
-let private lead = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 3.0) |> Synth.envelope Envelope.pluck
+let private lead = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 3.0) |> Synth.envelope Envelope.pluck |> Synth.level 0.15
 
 let private melody = [ A3; E4; C4; A4 ] |> Notes.on lead
 
@@ -17,8 +17,8 @@ let private aTune () =
     |> Song.inOrder 120.0<bpm>
     |> Song.toWav "tune.wav"
 
-let private bass = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 2.5) |> Synth.envelope { Envelope.pluck with Sustain = 0.8 }
-let private drum = Synth.saw Port.pitch |> Synth.envelope Envelope.pluck
+let private bass = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 2.5) |> Synth.envelope { Envelope.pluck with Sustain = 0.8 } |> Synth.level 0.15
+let private drum = Synth.saw Port.pitch |> Synth.envelope Envelope.pluck |> Synth.level 0.15
 let private bassline = [ A1; A1; C2; E2 ] |> Notes.on bass
 let private chords = [ A3; C4; E4 ] |> Chord.on lead
 let private kick = drum |> Hits.evenly 4<hit> 4<step>
@@ -154,3 +154,30 @@ let ``the examples of texts figures and groove of the README build and their son
 let ``the mistake shown in the README gives the sentence shown`` () =
     let outcome = [ [ "a1 h3" |> Notes.on bass ] |> Bars.together 1<bar> ] |> Song.inOrder 120.0<bpm> |> Lowered.song
     Assert.Contains("h3: no note starts with the letter h at bar 1, step 2, character 4.", $"%A{outcome}")
+
+/// <summary>
+/// The largest sample of a song without its sign, nought for one that does not render.
+/// </summary>
+/// <param name="song">The song.</param>
+/// <returns>The peak, one being full scale.</returns>
+let private peakOf song =
+    match Song.rendered song with
+    | Ok samples -> samples |> Array.map abs |> Array.max
+    | Error _ -> 0.0f
+
+[<Fact>]
+/// <summary>
+/// Every song the README makes is heard and stays within full scale, so that no player distorts it.
+/// </summary>
+let ``no song of the README goes over full scale`` () =
+    let peaks =
+        [ [ [ melody ] |> Bars.together 4<bar> ] |> Song.inOrder 120.0<bpm>
+          [ [ bassline; chords; kick; hats ] |> Bars.together 4<bar> ] |> Song.inOrder 126.0<bpm>
+          [ [ melody; slipping ] |> Bars.together 16<bar> ] |> Song.inOrder 120.0<bpm>
+          [ [ riff; four; stabs ] |> Bars.together 4<bar>; [ riff; roll ] |> Bars.together 1<bar> ] |> Song.inOrder 126.0<bpm>
+          [ [ walking; swung; ghosted; wandering ] |> Bars.together 8<bar> ] |> Song.inOrder 126.0<bpm>
+          [ Intro; Verse; Chorus; Verse; Chorus; Outro ] |> List.map arrange |> Song.inOrder 126.0<bpm> ]
+        |> List.map peakOf
+
+    Assert.All(peaks, fun peak -> Assert.InRange(peak, 0.1f, 1.0f))
+    Assert.Equal(6, List.length peaks)

@@ -20,10 +20,10 @@ open Fandango
 
 ## A tune
 
-Four notes share a bar and repeat. A section says for how many bars; a song says in what order and at what tempo.
+Four notes share a bar and repeat. A section says for how many bars; a song says in what order and at what tempo. `Synth.level` leaves room for several parts to sound together.
 
 ```fsharp
-let lead = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 3.0) |> Synth.envelope Envelope.pluck
+let lead = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 3.0) |> Synth.envelope Envelope.pluck |> Synth.level 0.15
 
 let melody = [ A3; E4; C4; A4 ] |> Notes.on lead
 
@@ -35,8 +35,8 @@ let melody = [ A3; E4; C4; A4 ] |> Notes.on lead
 ## Notes, chords and rhythm together
 
 ```fsharp
-let bass = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 2.5) |> Synth.envelope { Envelope.pluck with Sustain = 0.8 }
-let drum = Synth.saw Port.pitch |> Synth.envelope Envelope.pluck
+let bass = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 2.5) |> Synth.envelope { Envelope.pluck with Sustain = 0.8 } |> Synth.level 0.15
+let drum = Synth.saw Port.pitch |> Synth.envelope Envelope.pluck |> Synth.level 0.15
 
 let bassline = [ A1; A1; C2; E2 ] |> Notes.on bass
 let chords = [ A3; C4; E4 ] |> Chord.on lead
