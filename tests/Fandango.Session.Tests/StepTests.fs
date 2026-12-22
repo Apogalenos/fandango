@@ -135,7 +135,8 @@ let private hitIn place =
       Beat = whole 0
       Length = whole 1
       Sample = 0L
-      Gain = 0.0<dB> }
+      Gain = 0.0<dB>
+      Steerings = [] }
 
 [<Fact>]
 /// <summary>

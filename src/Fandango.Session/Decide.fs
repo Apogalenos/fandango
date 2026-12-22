@@ -93,7 +93,8 @@ module Decide =
             | Silent -> Error [ NothingPlaying slot ]
             | Plays part ->
                 playable slot (change part)
-                |> Result.map (fun made -> moment now landing (decide (slot, made)) (Landed [ slot, landing ])))
+                |> Result.map (fun made ->
+                    moment now landing (decide (slot, Part.begunAt landing [ part ] made)) (Landed [ slot, landing ])))
 
     /// <summary>
     /// What a command decides in a session, without moving the session.
@@ -107,7 +108,7 @@ module Decide =
         match command with
         | Play(slot, part) ->
             both (onBar now session) (playable slot part)
-            |> Result.map (fun (landing, made) -> moment now landing (Played(slot, made)) (Landed [ slot, landing ]))
+            |> Result.map (fun (landing, made) -> moment now landing (Played(slot, Part.begunAt landing [] made)) (Landed [ slot, landing ]))
         | Stop slot ->
             onBar now session
             |> Result.bind (fun landing ->
@@ -154,4 +155,5 @@ module Decide =
 
             both (onBar now session) (both nothing parts)
             |> Result.map (fun (landing, ((), made)) ->
-                moment now landing (Committed made) (Landed(made |> List.map (fun (slot, _) -> slot, landing))))
+                let begun = made |> List.map (fun (slot, part) -> slot, Part.begunAt landing [] part)
+                moment now landing (Committed begun) (Landed(made |> List.map (fun (slot, _) -> slot, landing))))

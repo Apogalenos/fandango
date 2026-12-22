@@ -6,8 +6,6 @@ open Fandango.Kernel
 
 module Lower =
 
-    let private hitPitch = C1
-
     /// <summary>
     /// The sound of a hit at a level: a soft hit is the sound made soft by Fonia's own strength.
     /// </summary>
@@ -49,7 +47,7 @@ module Lower =
                     match event.Value with
                     | Strike.Sounded(sound, note) -> Phrase.note sound note (length * 1.0<beat>)
                     | Strike.Accented(sound, note) -> Phrase.note (Strength.strong sound) note (length * 1.0<beat>)
-                    | Strike.Struck(sound, level) -> Phrase.hit (struckAt sound level) hitPitch
+                    | Strike.Struck(sound, level) -> Phrase.hit (struckAt sound level) Strikes.hitPitch
 
                 at * 1.0<beat>, phrase))
         |> Result.mapError (fun _ -> TimeBeyondFloat)
@@ -72,6 +70,26 @@ module Lower =
         | _ -> Error faults
 
     /// <summary>
+    /// Notes and hits as they are placed in a phrase: those that nothing steers as they are, and those that share what steers them as one phrase from nought.
+    /// </summary>
+    /// <param name="notes">Each note or hit at its beat, with what steers it.</param>
+    /// <returns>The phrases, each at its beat, or every fault.</returns>
+    let private carried notes =
+        notes
+        |> List.groupBy fst
+        |> List.map (fun (steerings, group) ->
+            let pairs = group |> List.map snd
+
+            match steerings with
+            | [] -> Ok pairs
+            | _ :: _ ->
+                Moving.steered steerings pairs
+                |> Result.map (fun phrase -> [ 0.0<beat>, phrase ])
+                |> Result.mapError (fun _ -> TimeBeyondFloat))
+        |> together
+        |> Result.map List.concat
+
+    /// <summary>
     /// The events of a pattern that sound, as a Fonia phrase at a tempo.
     /// </summary>
     /// <param name="bpm">The tempo in beats a minute.</param>
@@ -84,8 +102,9 @@ module Lower =
 
         events
         |> List.filter (fun event -> Pattern.``|Onset|_|`` event |> Option.isSome)
-        |> List.map (placed tempo)
+        |> List.map (fun event -> placed tempo event |> Result.map (fun note -> event.Steerings, note))
         |> together
+        |> Result.bind carried
         |> Result.map (fun pairs -> Phrase.at pairs |> atTempo)
 
     /// <summary>

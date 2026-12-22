@@ -1,5 +1,6 @@
 namespace Fandango.Kernel
 
+open Fonia
 open Fonia.Music
 
 type Pattern<'a>
@@ -31,6 +32,10 @@ module Pattern =
     val excerpt: from: Rational -> length: Length -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
 
     val chosen: choice: Choice<'a> -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
+
+    val steered: acts: (Rational * Act) list -> pattern: Pattern<'a> -> Pattern<'a>
+
+    val begunAt: beat: Rational -> before: Pattern<'a> list -> pattern: Pattern<'b> -> Pattern<'b>
 
     val withinCycle: change: (Pattern<'a> -> Result<Pattern<'a>, KernelFault>) -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
 

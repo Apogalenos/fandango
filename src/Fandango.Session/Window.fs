@@ -105,7 +105,8 @@ module Window =
                       Beat = beat
                       Length = Rational.subtract cut beat
                       Sample = sample
-                      Gain = Placement.gainAt beat placement })
+                      Gain = Placement.gainAt beat placement
+                      Steerings = event.Steerings })
                 )
             |> Gather.all
 

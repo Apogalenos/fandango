@@ -180,6 +180,8 @@ type Sounding =
         Sample: int64
         /// The level of its place at that beat.
         Gain: float<dB>
+        /// What moves its controls, the innermost first, each with the beat it is counted from.
+        Steerings: Steering list
     }
 
 /// <summary>

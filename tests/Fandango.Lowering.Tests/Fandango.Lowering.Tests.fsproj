@@ -14,6 +14,9 @@
     <Compile Include="GroovePieceTests.fs" />
     <Compile Include="OrderedPieceTests.fs" />
     <Compile Include="TextPieceTests.fs" />
+    <Compile Include="SweepTests.fs" />
+    <Compile Include="SteeredPieceTests.fs" />
+    <Compile Include="TrackerPieceTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FsCheck" />

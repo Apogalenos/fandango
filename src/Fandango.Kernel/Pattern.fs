@@ -1,6 +1,7 @@
 namespace Fandango.Kernel
 
 open System.Numerics
+open Fonia
 open Fonia.Music
 
 /// <summary>
@@ -22,6 +23,7 @@ type Pattern<'a> =
     | Slipped of Rational * Length * Pattern<'a>
     | Excerpt of Rational * Length * Pattern<'a>
     | Chosen of Choice<'a> * Pattern<'a>
+    | Steered of (Rational * Act) list * Pattern<'a>
 
 /// <summary>
 /// What a leaf makes while a pattern is asked: a sound together with the value that came before it in its round, or a silence that the choices of chance may fill.
@@ -169,7 +171,8 @@ module Pattern =
             | Finite length, Some stop -> Finite(Length.shorter length stop)
         | Slipped(step, every, inner) -> slippedReach step every (extent inner)
         | Excerpt(_, length, _) -> Finite length
-        | Chosen(_, inner) -> extent inner
+        | Chosen(_, inner)
+        | Steered(_, inner) -> extent inner
 
     /// <summary>
     /// The parts of a pattern that is put in order after others: its own parts when it is itself in order, none when it is empty.
@@ -191,7 +194,8 @@ module Pattern =
         | Gated _
         | Slipped _
         | Excerpt _
-        | Chosen _ -> [ pattern ]
+        | Chosen _
+        | Steered _ -> [ pattern ]
 
     /// <summary>
     /// The parts of a pattern that is put together with others: its own parts when it is itself together, none when it is empty.
@@ -213,7 +217,8 @@ module Pattern =
         | Gated _
         | Slipped _
         | Excerpt _
-        | Chosen _ -> [ pattern ]
+        | Chosen _
+        | Steered _ -> [ pattern ]
 
     /// <summary>
     /// Patterns one after the other, each starting where the one before ends.
@@ -266,7 +271,8 @@ module Pattern =
             | Gated _
             | Slipped _
             | Excerpt _
-            | Chosen _ -> distance, pattern
+            | Chosen _
+            | Steered _ -> distance, pattern
 
         match extent inner, Rational.compare total Rational.zero with
         | Empty, _ -> Ok Nothing
@@ -298,7 +304,8 @@ module Pattern =
             | Gated _
             | Slipped _
             | Excerpt _
-            | Chosen _ -> pattern
+            | Chosen _
+            | Steered _ -> pattern
 
         match extent inner with
         | Empty -> Ok Nothing
@@ -426,7 +433,8 @@ module Pattern =
         | Gated(_, _, inner)
         | Slipped(_, _, inner)
         | Excerpt(_, _, inner)
-        | Chosen(_, inner) -> leafLengths factor inner
+        | Chosen(_, inner)
+        | Steered(_, inner) -> leafLengths factor inner
 
     /// <summary>
     /// The natural step of a pattern: the greatest length that goes into the length of every rest and value a whole number of times.
@@ -491,7 +499,76 @@ module Pattern =
             | Gated _
             | Slipped _
             | Excerpt _
-            | Chosen _ -> Ok(Chosen(choice, pattern))
+            | Chosen _
+            | Steered _ -> Ok(Chosen(choice, pattern))
+
+    /// <summary>
+    /// A pattern steered by acts, whose beats are counted from the pattern's own beat nought wherever the pattern is then put.
+    /// </summary>
+    /// <param name="acts">The acts in order, each at its beats after the start; none changes nothing.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The steered pattern: the same events, each carrying the acts and the beat they are counted from.</returns>
+    /// <remarks>A fit moves the beat the acts are counted from and does not stretch the acts; a slip and a swing leave it where it is, unless the pattern is one note alone, whose acts go with it.</remarks>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.map (Pattern.value 'a' >> Pattern.steered [ Time.ofInt 0, Steer.set Port.cutoff 800.0&lt;Hz&gt; ])</code></example>
+    let steered acts pattern =
+        match acts, extent pattern with
+        | _, Empty -> Nothing
+        | [], _ -> pattern
+        | _ :: _, Finite _
+        | _ :: _, Endless -> Steered(acts, pattern)
+
+    /// <summary>
+    /// The acts that steer endless music as a whole, not those of a finite piece inside it.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The acts of each steering, the outermost first.</returns>
+    let rec private movements pattern =
+        match pattern with
+        | Steered(acts, inner) -> acts :: movements inner
+        | Together children -> children |> List.collect movements
+        | Shifted(_, inner)
+        | Gated(_, _, inner)
+        | Slipped(_, _, inner)
+        | Chosen(_, inner) -> movements inner
+        | Nothing
+        | Rest _
+        | Value _
+        | InOrder _
+        | Fitted _
+        | Repeated _
+        | Forever _
+        | Turned _
+        | Excerpt _ -> []
+
+    /// <summary>
+    /// Endless music whose movements begin at a beat, but for those that were already under way.
+    /// </summary>
+    /// <param name="beat">The beat at which the new movements begin.</param>
+    /// <param name="before">The patterns whose movements are under way and go on as they are.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The pattern with the same events, the acts of each new movement counted from the beat; a finite pattern is returned as it is, since its movements begin where it does.</returns>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (Pattern.value 'a' >> Pattern.forever) |> Result.map (Pattern.begunAt (Time.ofInt 8) [])</code></example>
+    let begunAt beat before pattern =
+        let underWay = before |> List.collect movements
+
+        let started acts =
+            match List.contains acts underWay with
+            | true -> acts
+            | false -> acts |> List.map (fun (after, act) -> Time.plus beat after, act)
+
+        let rec from pattern =
+            match extent pattern, pattern with
+            | Endless, Steered(acts, inner) -> Steered(started acts, from inner)
+            | Endless, Together children -> Together(children |> List.map from)
+            | Endless, Shifted(distance, inner) -> Shifted(distance, from inner)
+            | Endless, Gated(opens, until, inner) -> Gated(opens, until, from inner)
+            | Endless, Slipped(step, every, inner) -> Slipped(step, every, from inner)
+            | Endless, Chosen(choice, inner) -> Chosen(choice, from inner)
+            | Endless, _
+            | Finite _, _
+            | Empty, _ -> pattern
+
+        from pattern
 
     /// <summary>
     /// A change applied to the finite pattern that an endless pattern repeats, or to the pattern itself when it is finite.
@@ -514,6 +591,7 @@ module Pattern =
             | Slipped(step, Length.Duration every, inner) -> withinCycle change inner |> Result.bind (slipped step every)
             | Together children -> children |> List.map (withinCycle change) |> allGood |> Result.map together
             | Chosen(choice, inner) -> withinCycle change inner |> Result.bind (chosen choice)
+            | Steered(acts, inner) -> withinCycle change inner |> Result.map (steered acts)
             | Nothing
             | Rest _
             | Value _
@@ -543,7 +621,8 @@ module Pattern =
         | Gated(_, _, inner)
         | Slipped(_, _, inner)
         | Excerpt(_, _, inner)
-        | Chosen(_, inner) -> valueLeaves inner
+        | Chosen(_, inner)
+        | Steered(_, inner) -> valueLeaves inner
 
     /// <summary>
     /// The value that comes before a leaf in its round, taking the last when the leaf is the first; its own value when there is no round to look in.
@@ -582,15 +661,48 @@ module Pattern =
         Chance.unit context.Seed event.Identity purpose < share * 100
 
     /// <summary>
-    /// An event moved later in time by a distance.
+    /// An event whose steerings have their beat of origin changed.
+    /// </summary>
+    /// <param name="change">The change of a beat.</param>
+    /// <param name="event">The event.</param>
+    /// <returns>The event, the same but for the origins of what steers it.</returns>
+    let private withOrigins change event =
+        { event with Steerings = event.Steerings |> List.map (fun steering -> { steering with Origin = change steering.Origin }) }
+
+    /// <summary>
+    /// An event with what steers it alone moved later by a distance, and what steers it together with others left where it is.
+    /// </summary>
+    /// <param name="distance">The distance, negative to move earlier.</param>
+    /// <param name="event">The event.</param>
+    /// <returns>The event, the same but for the origins of the steerings of its own.</returns>
+    let private followed distance event =
+        { event with
+            Steerings =
+                event.Steerings
+                |> List.map (fun steering ->
+                    match steering.Keeping with
+                    | ToItsNote -> { steering with Origin = Time.plus distance steering.Origin }
+                    | ToTheTime -> steering) }
+
+    /// <summary>
+    /// An event let go later in time by a distance, while what steers it stays where it is.
+    /// </summary>
+    /// <param name="distance">The distance, negative to move earlier.</param>
+    /// <param name="event">The event.</param>
+    /// <returns>The event, with its identity and its steerings unchanged.</returns>
+    let private delayed distance event =
+        { event with
+            Whole = Span.shift distance event.Whole
+            Part = Span.shift distance event.Part }
+
+    /// <summary>
+    /// An event moved later in time by a distance, together with what steers it.
     /// </summary>
     /// <param name="distance">The distance, negative to move earlier.</param>
     /// <param name="event">The event.</param>
     /// <returns>The moved event, with its identity unchanged.</returns>
     let private moved distance event =
-        { event with
-            Whole = Span.shift distance event.Whole
-            Part = Span.shift distance event.Part }
+        event |> delayed distance |> withOrigins (Time.plus distance)
 
     /// <summary>
     /// An event with every time multiplied by a factor above nought.
@@ -602,6 +714,7 @@ module Pattern =
         { event with
             Whole = Span.scale factor event.Whole
             Part = Span.scale factor event.Part }
+        |> withOrigins (Time.times factor)
 
     /// <summary>
     /// The event a leaf makes inside a window, if the window meets it.
@@ -620,7 +733,8 @@ module Pattern =
               Whole = whole
               Part = part
               Identity = { Path = List.rev context.Steps; Within = context.Base }
-              Nudge = Rational.zero })
+              Nudge = Rational.zero
+              Steerings = [] })
         |> Option.toList
 
     /// <summary>
@@ -647,13 +761,18 @@ module Pattern =
 
         let wholes =
             match Time.atMost size moved, Time.below size ends with
-            | true, _ -> [ Span.between (Time.minus moved size) (Time.minus ends size) ]
-            | false, true -> [ Span.between moved size; Span.between Rational.zero (Time.minus ends size) ]
-            | false, false -> [ Span.between moved ends ]
+            | true, _ -> [ Time.minus distance size, Span.between (Time.minus moved size) (Time.minus ends size) ]
+            | false, true ->
+                [ distance, Span.between moved size
+                  Time.minus distance size, Span.between Rational.zero (Time.minus ends size) ]
+            | false, false -> [ distance, Span.between moved ends ]
 
         wholes
-        |> List.choose id
-        |> List.choose (fun whole -> Span.intersect whole window |> Option.map (fun part -> { event with Whole = whole; Part = part }))
+        |> List.choose (fun (travelled, whole) ->
+            whole
+            |> Option.bind (fun whole ->
+                Span.intersect whole window
+                |> Option.map (fun part -> { event with Whole = whole; Part = part } |> withOrigins (Time.plus travelled))))
 
     /// <summary>
     /// What a pattern holds inside a window, asked of the pattern placed at an offset in its parent's time and reaching as far as given.
@@ -756,7 +875,7 @@ module Pattern =
                 Span.within origin edge inside
                 |> Option.map (fun piece ->
                     ask context (Span.shift (Time.negate offset) piece) inner
-                    |> List.map (moved offset)
+                    |> List.map (delayed offset >> followed offset)
                     |> List.choose (fun event -> Span.within origin edge event.Whole |> Option.map (fun whole -> { event with Whole = whole })))
                 |> Option.defaultValue []))
         |> Option.defaultValue []
@@ -787,7 +906,7 @@ module Pattern =
             let within = event.Identity.Within
 
             Span.between (Time.plus start (later within)) (Time.plus stop (later (Time.plus within (Time.minus stop start))))
-            |> Option.bind (fun whole -> Span.intersect whole window |> Option.map (fun part -> { event with Whole = whole; Part = part })))
+            |> Option.bind (fun whole -> Span.intersect whole window |> Option.map (fun part -> { event with Whole = whole; Part = part } |> followed (later within))))
 
     /// <summary>
     /// What a pattern with ghosts holds inside a window: each silent step gets, by chance, an event of the ghost value, with the slot as its whole.
@@ -823,7 +942,8 @@ module Pattern =
                               Whole = whole
                               Part = part
                               Identity = identity
-                              Nudge = event.Nudge }))
+                              Nudge = event.Nudge
+                              Steerings = event.Steerings }))
                     |> Option.filter (selected context GhostSlot share)))
 
     /// <summary>
@@ -958,6 +1078,27 @@ module Pattern =
             |> Option.map (fun inside -> ask context (Span.shift from inside) inner |> List.map (moved (Time.negate from)))
             |> Option.defaultValue []
         | Chosen(choice, inner) -> askedChosen context window choice inner
+        | Steered(acts, inner) ->
+            let keeping =
+                match inner with
+                | Value _ -> ToItsNote
+                | Nothing
+                | Rest _
+                | InOrder _
+                | Together _
+                | Fitted _
+                | Shifted _
+                | Repeated _
+                | Forever _
+                | Turned _
+                | Gated _
+                | Slipped _
+                | Excerpt _
+                | Chosen _
+                | Steered _ -> ToTheTime
+
+            ask context window inner
+            |> List.map (fun event -> { event with Steerings = event.Steerings @ [ { Origin = Rational.zero; Acts = acts; Keeping = keeping } ] })
 
     /// <summary>
     /// Whether one event comes before another in the canonical order: by the start of the whole, then by path, then by the start inside the round, then by the end of the whole, then by the part.
@@ -986,7 +1127,7 @@ module Pattern =
     /// <returns>The event with the sound as its value, or none for a silence.</returns>
     let private sounding event =
         match event.Value with
-        | Sounding(value, _) -> Some { Value = value; Whole = event.Whole; Part = event.Part; Identity = event.Identity; Nudge = event.Nudge }
+        | Sounding(value, _) -> Some { Value = value; Whole = event.Whole; Part = event.Part; Identity = event.Identity; Nudge = event.Nudge; Steerings = event.Steerings }
         | Silent -> None
 
     /// <summary>
@@ -1031,7 +1172,7 @@ module Pattern =
     /// <example><code>Pattern.merged []</code></example>
     let merged events =
         events
-        |> List.groupBy (fun event -> event.Whole, event.Identity, event.Value, event.Nudge)
+        |> List.groupBy (fun event -> event.Whole, event.Identity, event.Value, event.Nudge, event.Steerings)
         |> List.collect (fun (_, fragments) ->
             fragments
             |> List.sortWith (fun first second ->

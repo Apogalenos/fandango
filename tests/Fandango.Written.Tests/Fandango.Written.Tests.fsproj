@@ -18,6 +18,8 @@
     <Compile Include="FigureTests.fs" />
     <Compile Include="OverTests.fs" />
     <Compile Include="TextTests.fs" />
+    <Compile Include="FlowTests.fs" />
+    <Compile Include="TrackerTests.fs" />
     <Compile Include="BoundaryTests.fs" />
   </ItemGroup>
   <ItemGroup>

@@ -78,7 +78,8 @@ let private expectedAt strike beat =
       Beat = whole beat
       Length = whole 1
       Sample = at120 beat
-      Gain = 0.0<dB> }
+      Gain = 0.0<dB>
+      Steerings = [] }
 
 /// <summary>
 /// The closed form of the session: nothing before the landing at 8, the old part from 8 to 24, the new from 24, up to the beat handed.

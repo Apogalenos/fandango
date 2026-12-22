@@ -1,5 +1,6 @@
 namespace Fandango.Kernel
 
+open Fonia
 open Fonia.Music
 
 /// <summary>
@@ -22,6 +23,26 @@ type Identity =
     }
 
 /// <summary>
+/// What a steering keeps to when a slip or a swing moves notes against the time: a note of its own, which it follows, or the time, where it stays.
+/// </summary>
+type Keeping =
+    | ToItsNote
+    | ToTheTime
+
+/// <summary>
+/// What steers a stretch of music, and the beat that stretch began at. The kernel moves the beat with the music and never reads the acts.
+/// </summary>
+type Steering =
+    {
+        /// The beat at which the steered music began, which is below nought when it began before what is heard.
+        Origin: Rational
+        /// The acts in order, each at its beats after the origin.
+        Acts: (Rational * Act) list
+        /// What it keeps to: its note when it was put on one note alone, otherwise the time.
+        Keeping: Keeping
+    }
+
+/// <summary>
 /// Something that happens in a stretch of time. Only an event whose part starts where its whole starts triggers a sound.
 /// </summary>
 type Event<'a> =
@@ -36,6 +57,8 @@ type Event<'a> =
         Identity: Identity
         /// A shift of the onset, in exact milliseconds, zero unless the event was humanised.
         Nudge: Rational
+        /// What steers the event, the innermost first.
+        Steerings: Steering list
     }
 
 /// <summary>

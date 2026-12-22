@@ -28,7 +28,8 @@ let private event place strike beat length sample gain =
       Beat = whole beat
       Length = whole length
       Sample = sample
-      Gain = gain * 1.0<dB> }
+      Gain = gain * 1.0<dB>
+      Steerings = [] }
 
 /// <summary>
 /// The events of a window of whole beats, which the test knows to be askable.

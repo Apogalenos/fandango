@@ -11,7 +11,7 @@ dotnet add package Fandango
 In F# Interactive:
 
 ```fsharp
-#r "nuget: Fandango, 0.2.1"
+#r "nuget: Fandango, 0.3.0"
 
 open Fonia
 open Fonia.Music
@@ -130,6 +130,58 @@ let loose = hats |> Part.humanise 8<ms> 12<pct>
 ```
 
 `Part.swing` delays the off-beats. `Part.ghosts` adds quiet hits between the written ones. `Part.chanceAt 4<step> 40<pct>` plays the fourth step four times in ten. `Part.mutate` changes a note now and then. `Part.humanise` moves each hit by a few milliseconds. Chance is part of the song: the same song renders to the same file every time.
+
+## A filter that moves
+
+```fsharp
+let opening = bassline |> Part.steer Port.cutoff (Flow.rise 400.0<Hz> 2400.0<Hz> 6<bar> |> Flow.thenFall 600.0<Hz> 2<bar>)
+
+[ [ opening; kick; hats ] |> Bars.together 8<bar> ]
+|> Song.inOrder 126.0<bpm>
+|> Song.toWav "opening.wav"
+```
+
+`Part.steer` moves one control of a part's sound over bars, from the start of its section: here the filter opens for six bars and closes over two. `Flow.hold 800.0<Hz>` keeps it still.
+
+## A tracker page
+
+Rows go down the page, channels across. Each cell is a note, an instrument, a volume and an effect, and every field has a fixed width, so the columns line up by themselves.
+
+```fsharp
+open Fandango.Tracker
+
+let ba = bass |> Tracker.voice
+let le = lead |> Tracker.voice
+let dr = drum |> Tracker.voice
+
+let ar3 = arp 3<semi>
+let vi3 = vib 30.0<cent>
+
+let page =
+    [ (a_1, ba, ___, ___), (a_3, le, ___, ar3), (hit, dr, ___, ___)
+      (___, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (a_1, __, v40, ___), (c_4, __, ___, por), (hit, dr, v24, ___)
+      (off, __, ___, ___), (___, __, ___, vi3), (___, __, ___, ___)
+      (c_2, ba, ___, ___), (___, __, ___, vi3), (hit, dr, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (e_2, __, ___, ___), (g_3, le, v48, ___), (hit, dr, v24, ___)
+      (cut, __, ___, ___), (cut, __, ___, ___), (hit, dr, v32, ___) ]
+    |> Tracker.rows 4<row/beat>
+
+[ [ page ] |> Bars.together 4<bar> ]
+|> Song.inOrder 126.0<bpm>
+|> Song.toWav "page.wav"
+```
+
+| Field | What to write |
+|---|---|
+| Note | `a_1` `cs3` `eb4`; `hit` for a drum; `off` lets the note die away; `cut` stops it at once |
+| Instrument | a name of your own, made with `Tracker.voice` |
+| Volume | `v00` to `v64`, the instrument's own level |
+| Effect | `por` glides to the note written; `arp 3<semi>` and `vib 30.0<cent>`, each given a name first |
+| Nothing new | `___`, or `__` for the instrument |
+
+`Tracker.blank 16<row> 3 |> printfn "%s"` prints an empty page of sixteen rows and three channels to paste and type over. A page is a part like any other: it goes into sections, and `Part.swing` or `Part.order` work on it.
 
 ## A whole song
 

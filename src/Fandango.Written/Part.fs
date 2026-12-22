@@ -150,6 +150,37 @@ module Part =
         | Some distance -> part |> guarded [] (fun pattern -> Pattern.shifted distance pattern |> refused "Part.shift")
 
     /// <summary>
+    /// A part with one of its sound's controls moved over bars, counted from the start of the section the part sits in.
+    /// </summary>
+    /// <param name="port">The control, which the part's sound must have.</param>
+    /// <param name="sweep">The movement, in the control's own unit.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part with the movement, or every fault of the movement and of the part.</returns>
+    /// <remarks>A control steered again takes the later movement alone. A control the sound does not have is a fault when the song is rendered.</remarks>
+    /// <example><code>[ A2; A2; C3; E3 ] |> Notes.on sound |> Part.steer Port.cutoff (Flow.rise 350.0&lt;Hz&gt; 2000.0&lt;Hz&gt; 4&lt;bar&gt;)</code></example>
+    let steer port sweep part =
+        match Flow.acts port sweep with
+        | Ok acts -> part |> guarded [] (Pattern.steered acts >> Ok)
+        | Error faults -> part |> guarded (faults |> List.map MovementRefused) Ok
+
+    /// <summary>
+    /// A part whose movements begin at a beat of a session, but for those already under way in the part it replaces.
+    /// </summary>
+    /// <param name="beat">The beat the part lands on.</param>
+    /// <param name="before">The parts whose movements go on, none when the part is played afresh.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, with the same music.</returns>
+    let internal begunAt beat before part =
+        let playing =
+            before
+            |> List.choose (fun earlier ->
+                match earlier with
+                | Playable pattern -> Some pattern
+                | Faulty _ -> None)
+
+        part |> guarded [] (Pattern.begunAt beat playing >> Ok)
+
+    /// <summary>
     /// A part rotated inside its own cycle by steps of its own grid: what was at the start comes later and what runs off the end comes round to the start.
     /// </summary>
     /// <param name="steps">The steps to turn by.</param>

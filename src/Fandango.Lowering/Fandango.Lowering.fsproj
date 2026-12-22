@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SongFault.fs" />
+    <Compile Include="Moving.fs" />
     <Compile Include="Lower.fs" />
     <Compile Include="Song.fs" />
     <Compile Include="Lowered.fs" />

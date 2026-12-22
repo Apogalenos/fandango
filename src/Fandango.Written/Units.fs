@@ -15,6 +15,12 @@ type hit
 [<Measure>]
 type pct
 
+[<Measure>]
+type row
+
+[<Measure>]
+type semi
+
 module internal Units =
 
     /// <summary>
@@ -30,6 +36,27 @@ module internal Units =
     /// <param name="hits">The hits.</param>
     /// <returns>The whole number.</returns>
     let hitsOf (hits: int<hit>) = int hits
+
+    /// <summary>
+    /// A number of rows to a beat as a plain whole number.
+    /// </summary>
+    /// <param name="speed">The rows to a beat.</param>
+    /// <returns>The whole number.</returns>
+    let rowsOf (speed: int<row / beat>) = int speed
+
+    /// <summary>
+    /// A number of rows as a plain whole number.
+    /// </summary>
+    /// <param name="rows">The rows.</param>
+    /// <returns>The whole number.</returns>
+    let rowCountOf (rows: int<row>) = int rows
+
+    /// <summary>
+    /// A number of semitones as a plain whole number.
+    /// </summary>
+    /// <param name="distance">The semitones.</param>
+    /// <returns>The whole number.</returns>
+    let semitonesOf (distance: int<semi>) = int distance
 
     /// <summary>
     /// A share in per cent as a plain whole number.

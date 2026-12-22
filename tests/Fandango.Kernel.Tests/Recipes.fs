@@ -2,6 +2,7 @@ module Fandango.Kernel.Tests.Recipes
 
 open FsCheck
 open FsCheck.FSharp
+open Fonia
 open Fandango.Kernel
 open Fandango.Kernel.Tests.Fixtures
 
@@ -22,6 +23,7 @@ type Recipe =
     | Slip of stepNumerator: int * stepDenominator: int * every: int * Recipe
     | Cut of from: int * length: int * Recipe
     | Choose of kind: int * share: int * Recipe
+    | Steers of value: int * Recipe
 
 /// <summary>
 /// The pattern a maker gave, or the pattern it was given when the maker refused: a recipe always builds something.
@@ -80,6 +82,7 @@ let rec build recipe =
             | _ -> Humanise(8, amount)
 
         Pattern.chosen choice pattern |> orElse pattern
+    | Steers(value, inner) -> build inner |> Pattern.steered [ whole 0, Steer.set Port.cutoff (float value * 1.0<Hz>) ]
 
 let private lengths = Gen.elements [ 1, 4; 1, 3; 1, 2; 1, 1; 3, 2; 2, 1 ]
 
@@ -115,6 +118,7 @@ let rec finiteRecipesWith chance depth =
               1, Gen.map2 (fun (numerator, denominator) inner -> Delay(numerator, denominator, inner)) lengths smaller
               1, Gen.map2 (fun count inner -> Times(count, inner)) (Gen.choose (1, 3)) smaller
               2, Gen.map2 (fun (numerator, denominator) inner -> Rotate(numerator, denominator, inner)) (Gen.elements [ 1, 1; 1, 2; 3, 2; 2, 1; 5, 3; 0, 1; 4, 1 ]) smaller
+              1, Gen.map2 (fun value inner -> Steers(value, inner)) (Gen.choose (1, 3)) smaller
               1, Gen.map2 (fun (from, length) inner -> Cut(from, length, inner)) (Gen.zip (Gen.choose (0, 2)) (Gen.choose (1, 3))) smaller
               (match chance with
                | true -> 3
@@ -144,7 +148,9 @@ let anyRecipesWith chance =
 
     let cut = Gen.map2 (fun (from, length) inner -> Cut(from, length, inner)) (Gen.zip (Gen.choose (-1, 6)) (Gen.choose (1, 4))) looping
 
-    Gen.frequency [ 5, finite; 3, looping; 2, moved; 1, both; 2, windowed; 2, slipped; 1, cut ]
+    let steered = Gen.map2 (fun value inner -> Steers(value, inner)) (Gen.choose (1, 3)) (Gen.oneof [ looping; moved; slipped ])
+
+    Gen.frequency [ 5, finite; 2, steered; 3, looping; 2, moved; 1, both; 2, windowed; 2, slipped; 1, cut ]
 
 /// <summary>
 /// Generates recipes of patterns that may be endless and may hold choices of chance and groove.

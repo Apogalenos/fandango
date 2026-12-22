@@ -38,3 +38,16 @@ type PartFault =
     | BeatsBelowOne of verb: string * given: int
     | Unreadable of verb: string * fault: Fandango.Reading.Fault * sentence: string
     | NothingToStrike of verb: string
+    | MovementRefused of fault: FlowRefusal
+    | PageEmpty of verb: string
+    | RowsBelowOne of verb: string * given: int
+    | InstrumentMissing of row: int * channel: int
+    | VolumeWithoutNote of row: int * channel: int
+    | EffectWithoutNote of row: int * channel: int
+    | ArpOutOfRange of row: int * channel: int * semitones: int
+    | SlideWithoutTarget of row: int * channel: int
+    | VibratoNotUsable of row: int * channel: int * cents: float
+
+module internal Strikes =
+
+    let hitPitch = C1

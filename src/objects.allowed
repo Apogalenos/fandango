@@ -1,2 +1,3 @@
 # Files under src/ that may define a class or inherit, because .NET or a library demands it. One path per line, then the reason.
 src/Fandango.Written/Notes.fs the static type Notes: Notes.on takes a list of notes or a figure piped in, and F# chooses between kinds only through the overloads of a member (docs/research/lines-compiled-2.md); the type holds no data and no function field
+src/Fandango.Written/TrackerRow.fs the static type TrackerRow: a row of a tracker page is a tuple of two to eight cells, and F# takes tuples of several lengths only through the overloads of a member; the type holds no data and no function field

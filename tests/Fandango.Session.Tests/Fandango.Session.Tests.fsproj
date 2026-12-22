@@ -21,6 +21,7 @@
     <Compile Include="WindowTests.fs" />
     <Compile Include="WindowLawTests.fs" />
     <Compile Include="NudgeTests.fs" />
+    <Compile Include="LiveMovementTests.fs" />
     <Compile Include="StepTests.fs" />
     <Compile Include="SimulatedSessionTests.fs" />
   </ItemGroup>

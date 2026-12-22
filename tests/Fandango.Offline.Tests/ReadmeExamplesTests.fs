@@ -4,6 +4,7 @@ open Xunit
 open Fonia
 open Fonia.Music
 open Fandango
+open Fandango.Tracker
 
 let private lead = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 3.0) |> Synth.envelope Envelope.pluck |> Synth.level 0.15
 
@@ -155,6 +156,27 @@ let ``the mistake shown in the README gives the sentence shown`` () =
     let outcome = [ [ "a1 h3" |> Notes.on bass ] |> Bars.together 1<bar> ] |> Song.inOrder 120.0<bpm> |> Lowered.song
     Assert.Contains("h3: no note starts with the letter h at bar 1, step 2, character 4.", $"%A{outcome}")
 
+let private opening =
+    bassline |> Part.steer Port.cutoff (Flow.rise 400.0<Hz> 2400.0<Hz> 6<bar> |> Flow.thenFall 600.0<Hz> 2<bar>)
+
+let private ba = bass |> Tracker.voice
+let private le = lead |> Tracker.voice
+let private dr = drum |> Tracker.voice
+
+let private ar3 = arp 3<semi>
+let private vi3 = vib 30.0<cent>
+
+let private page =
+    [ (a_1, ba, ___, ___), (a_3, le, ___, ar3), (hit, dr, ___, ___)
+      (___, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (a_1, __, v40, ___), (c_4, __, ___, por), (hit, dr, v24, ___)
+      (off, __, ___, ___), (___, __, ___, vi3), (___, __, ___, ___)
+      (c_2, ba, ___, ___), (___, __, ___, vi3), (hit, dr, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (e_2, __, ___, ___), (g_3, le, v48, ___), (hit, dr, v24, ___)
+      (cut, __, ___, ___), (cut, __, ___, ___), (hit, dr, v32, ___) ]
+    |> Tracker.rows 4<row/beat>
+
 /// <summary>
 /// The largest sample of a song without its sign, nought for one that does not render.
 /// </summary>
@@ -176,8 +198,10 @@ let ``no song of the README goes over full scale`` () =
           [ [ melody; slipping ] |> Bars.together 16<bar> ] |> Song.inOrder 120.0<bpm>
           [ [ riff; four; stabs ] |> Bars.together 4<bar>; [ riff; roll ] |> Bars.together 1<bar> ] |> Song.inOrder 126.0<bpm>
           [ [ walking; swung; ghosted; wandering ] |> Bars.together 8<bar> ] |> Song.inOrder 126.0<bpm>
+          [ [ opening; kick; hats ] |> Bars.together 8<bar> ] |> Song.inOrder 126.0<bpm>
+          [ [ page ] |> Bars.together 4<bar> ] |> Song.inOrder 126.0<bpm>
           [ Intro; Verse; Chorus; Verse; Chorus; Outro ] |> List.map arrange |> Song.inOrder 126.0<bpm> ]
         |> List.map peakOf
 
     Assert.All(peaks, fun peak -> Assert.InRange(peak, 0.1f, 1.0f))
-    Assert.Equal(6, List.length peaks)
+    Assert.Equal(8, List.length peaks)
