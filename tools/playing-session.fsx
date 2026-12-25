@@ -1,4 +1,5 @@
-#r "nuget: Fonia, 1.0.0-alpha.1"
+#r "nuget: Fonia, 1.0.0-beta.3"
+#r "nuget: Fonia.Instruments, 1.0.0-beta.3"
 #r "../tests/Fandango.Playing.Tests/bin/Release/net10.0/Fandango.Kernel.dll"
 #r "../tests/Fandango.Playing.Tests/bin/Release/net10.0/Fandango.Reading.dll"
 #r "../tests/Fandango.Playing.Tests/bin/Release/net10.0/Fandango.Written.dll"

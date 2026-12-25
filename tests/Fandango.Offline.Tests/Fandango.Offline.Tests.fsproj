@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../songs/Songs.targets" />
   <PropertyGroup>
     <Description>Checks that a song is rendered and written as the same bytes that Fonia writes for the same music made by hand, and that a bad path is a fault.</Description>
     <UsesFonia>true</UsesFonia>
@@ -12,6 +13,15 @@
     <Compile Include="FileTests.fs" />
     <Compile Include="WholeSongTests.fs" />
     <Compile Include="TextSongTests.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/MagnetWeather.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/SevenLanternsDown.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/CopperOrchard.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/SaltArithmetic.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAcid.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleArpeggio.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAnthem.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleDancefloor.fs" />
+    <Compile Include="ExampleSongsTests.fs" />
     <Compile Include="ReadmeExamplesTests.fs" />
   </ItemGroup>
   <ItemGroup>

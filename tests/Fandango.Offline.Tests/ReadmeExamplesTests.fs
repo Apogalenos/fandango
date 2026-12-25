@@ -99,6 +99,8 @@ let ``the examples of the README build and their songs lower`` () =
 let private riff = "a1! . a1 c2 | e2~ . d2 c2" |> Notes.on bass
 let private four = "x x x x" |> Hits.on drum
 let private roll = ". . . xxxx" |> Hits.on drum
+let private pulse = ". a1 a1 a1 :4 | % | . c2 c2 c2 :4 | %" |> Notes.on bass
+let private pad = "a3+c4+e4 | g3+b3+d4" |> Notes.on lead
 let private stabs = [ A3; C4; E4 ] |> Chord.on lead |> Part.rhythm ". . . x . . . . . . x . . . . ."
 let private wide = "a3 c4 e4 a4" |> Notes.over 3<beat> lead
 
@@ -107,6 +109,7 @@ let private wide = "a3 c4 e4 a4" |> Notes.over 3<beat> lead
 /// </summary>
 let private aText () =
     [ [ riff; four; stabs ] |> Bars.together 4<bar>
+      [ pulse; four; pad ] |> Bars.together 4<bar>
       [ riff; roll ] |> Bars.together 1<bar> ]
     |> Song.inOrder 126.0<bpm>
     |> Song.toWav "text.wav"
@@ -137,7 +140,7 @@ let private aSecondGroove () =
 /// </summary>
 let ``the examples of texts figures and groove of the README build and their songs lower`` () =
     let songs =
-        [ [ [ riff; four; stabs ] |> Bars.together 4<bar>; [ riff; roll ] |> Bars.together 1<bar> ] |> Song.inOrder 126.0<bpm>
+        [ [ [ riff; four; stabs ] |> Bars.together 4<bar>; [ pulse; four; pad ] |> Bars.together 4<bar>; [ riff; roll ] |> Bars.together 1<bar> ] |> Song.inOrder 126.0<bpm>
           [ [ walking; swung; ghosted; wandering ] |> Bars.together 8<bar> ] |> Song.inOrder 126.0<bpm>
           [ [ wide; breathing; withFill; sameAgain; sometimes; loose; "cs3 eb4^" |> Notes.on bass ] |> Bars.together 4<bar> ] |> Song.inOrder 126.0<bpm> ]
 
@@ -205,3 +208,21 @@ let ``no song of the README goes over full scale`` () =
 
     Assert.All(peaks, fun peak -> Assert.InRange(peak, 0.1f, 1.0f))
     Assert.Equal(8, List.length peaks)
+
+let private walk = "a2 a2 c3 e3 | a2 g2 e2 g2" |> Notes.on Synths.warmBass
+let private snare = ". x . x" |> Hits.on Synths.snare |> Part.volume -6.0<dB>
+
+let private piano =
+    "a4 c5 e5 c5 | g4 b4 d5 b4"
+    |> Notes.on Acoustic.acousticGrandPiano
+    |> Part.strength "55 45 60 90 | 50 40 55 80"
+    |> Part.pedal "x ~ ~ ~ | x ~ x ~"
+    |> Part.volume 4.0<dB>
+
+/// <summary>
+/// The README's example of instruments is compiled as code and its song lowers without a fault.
+/// </summary>
+[<Fact>]
+let ``the example of instruments of the README builds and its song lowers`` () =
+    let song = [ [ walk; snare; piano ] |> Bars.together 4<bar> ] |> Song.inOrder 112.0<bpm>
+    Assert.True(Result.isOk (Lowered.song song))

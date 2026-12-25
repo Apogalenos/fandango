@@ -14,12 +14,21 @@ module Song =
     let private tail = 2.0<s>
 
     /// <summary>
+    /// Pieces of work done as many at once as there are processors, what they give kept in their order.
+    /// </summary>
+    /// <param name="pieces">The pieces of work.</param>
+    /// <returns>What they give, one after another.</returns>
+    let private sideBySide pieces =
+        pieces |> Array.ofList |> Array.Parallel.map (fun work -> work ()) |> List.concat
+
+    /// <summary>
     /// A song rendered to its samples at 48000 hertz with a 2.0 second tail.
     /// </summary>
     /// <param name="song">The song.</param>
     /// <returns>The samples, or every fault.</returns>
     let internal rendered song =
-        Lowered.song song
+        song
+        |> Lowered.gathered sideBySide
         |> Result.bind (fun phrase ->
             Score.compile (rate * 1<Hz>) phrase |> Result.mapError (fun faults -> [ NotCompiled faults ]))
         |> Result.bind (fun compiled -> Score.render tail compiled |> Result.mapError (fun fault -> [ NotRendered fault ]))

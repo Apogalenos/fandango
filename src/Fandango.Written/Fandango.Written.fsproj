@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="Units.fs" />
     <Compile Include="Flow.fs" />
+    <Compile Include="Path.fs" />
     <Compile Include="Strike.fs" />
     <Compile Include="Texts.fs" />
     <Compile Include="Part.fs" />

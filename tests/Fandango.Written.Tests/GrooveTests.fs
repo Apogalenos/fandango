@@ -108,6 +108,8 @@ let ``a ghost takes the sound of the hit it ghosts`` () =
             match strike with
             | Struck(sound, _) -> sound = bass
             | Sounded _
+            | Beaten _
+            | Performed _
             | Accented _ -> false)
 
     agree ([ true; true; true; true ], sounds)

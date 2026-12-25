@@ -16,6 +16,16 @@ type FaultKind =
     | HitSignInNotes of sign: char
     | NoteSignInHits of sign: char
     | StrayCharacter of found: char
+    | NotAStrength
+    | StrengthBeyondRange
+    | NotAPedalSign
+    | NothingToKeep
+    | NoteMissing
+    | RepeatNotLast
+    | RepeatBeyondRange
+    | NothingToRepeat
+    | SameBarNotAlone
+    | NoBarBefore
 
 /// <summary>
 /// One mistake in a text: where it is, the token that is wrong, what kind of mistake it is and the nearest spelling that would have been right.
@@ -56,6 +66,16 @@ module Fault =
         | HitSignInNotes sign -> $"{sign} is a hit, and a text of notes holds notes and dots only"
         | NoteSignInHits sign -> $"{sign} belongs to a text of notes, and a text of hits holds x and dots only"
         | StrayCharacter found -> $"{found} belongs to neither a text of notes nor a text of hits"
+        | NotAStrength -> "a strength is a whole number from 1 to 100, or a dot"
+        | StrengthBeyondRange -> "a strength goes from 1 to 100"
+        | NotAPedalSign -> "the pedal is written with x (down), ~ (kept down) and a dot (up)"
+        | NothingToKeep -> "the pedal is not down before this step"
+        | NoteMissing -> "a + stands between two notes of a chord"
+        | RepeatNotLast -> "a repeat ends its bar"
+        | RepeatBeyondRange -> "a bar's contents are repeated from 2 to 64 times"
+        | NothingToRepeat -> "the bar has nothing before the repeat"
+        | SameBarNotAlone -> "a % is a bar of its own"
+        | NoBarBefore -> "there is no bar before this one"
 
     /// <summary>
     /// What stands before the words: the token and a colon, except for a fault of the whole text or of a whole bar, which is not about one token.
@@ -75,7 +95,17 @@ module Fault =
         | MarkWithoutNote _
         | HitSignInNotes _
         | NoteSignInHits _
-        | StrayCharacter _ -> $"{fault.Token}: "
+        | StrayCharacter _
+        | NotAStrength
+        | StrengthBeyondRange
+        | NotAPedalSign
+        | NothingToKeep
+        | NoteMissing
+        | RepeatNotLast
+        | RepeatBeyondRange
+        | NothingToRepeat
+        | SameBarNotAlone
+        | NoBarBefore -> $"{fault.Token}: "
 
     /// <summary>
     /// A fault as one plain sentence in British English: the token, what is wrong, the bar, the step and the character, and the nearest spelling when there is one.
@@ -84,7 +114,7 @@ module Fault =
     /// <returns>The sentence.</returns>
     /// <example><code>faults |> List.map Fault.sentence</code></example>
     /// <remarks>
-    /// The shape is the one of the proposal in docs/spec/signs-for-approval.md section 4, with the character added, for example: fz3: z is neither a sharp (s) nor a flat (b) at bar 2, step 2, character 12; did you mean fs3?
+    /// For example: fz3: z is neither a sharp (s) nor a flat (b) at bar 2, step 2, character 12; did you mean fs3?
     /// </remarks>
     let sentence fault =
         let place = fault.Place

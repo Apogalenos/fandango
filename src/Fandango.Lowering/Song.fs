@@ -17,8 +17,8 @@ module Song =
     /// Sections one after another at a tempo.
     /// </summary>
     /// <param name="bpm">The tempo in beats a minute.</param>
-    /// <param name="parts">The sections, each of which must end.</param>
-    /// <returns>The song; a bad tempo, a section with faults and a section that never ends are all carried in it, to be reported together.</returns>
+    /// <param name="parts">The sections; one that repeats for ever is played through once.</param>
+    /// <returns>The song; a bad tempo and every fault of every section are carried in it, to be reported together.</returns>
     /// <example><code>[ [ [ A3; E4 ] |> Notes.on sound ] |> Bars.together 2&lt;bar&gt; ] |> Song.inOrder 126.0&lt;bpm&gt;</code></example>
     let inOrder (bpm: float<bpm>) parts =
         let tempo = float bpm

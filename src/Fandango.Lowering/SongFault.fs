@@ -13,6 +13,10 @@ type SongFault =
     | NothingSounds
     | SongEndless
     | TimeBeyondFloat
+    | NoPedalToPress
+    | InstrumentNotSteered of instrument: string
+    | InstrumentHeldTooLong of instrument: string * seconds: float
+    | InstrumentPhraseTooLong of instrument: string * seconds: float
     | SpanRefused of KernelFault
     | NotCompiled of PhraseFault list
     | NotRendered of OfflineFault

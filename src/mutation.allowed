@@ -1,3 +1,5 @@
 # Files allowed to mutate state: `mutable`, `<-`, NativePtr, Unsafe, NativeMemory.
 # One path per line, with the measurement or reason that justifies it after a `#`.
 src/Fandango.Playing/Cell.fs the one cell that keeps the session between two evaluations: a ref swapped by compare-and-exchange (Atom.swap), confined to this file, read and moved only through the Cell port and the home pointer; no other mutation in the component
+src/Fandango.Host/Desktop.fs # the window Avalonia opens: its title, size and content, and the theme variant, are properties of the objects Avalonia requires
+src/Fandango.Host/TextDesk.fs # the terminal face: what it keeps between two frames is one State the library watches to draw again, written on the frame's own thread only, and the text, caret, size and style are properties of the objects the library requires

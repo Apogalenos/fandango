@@ -11,7 +11,7 @@ dotnet add package Fandango
 In F# Interactive:
 
 ```fsharp
-#r "nuget: Fandango, 0.3.0"
+#r "nuget: Fandango, 0.5.0"
 
 open Fonia
 open Fonia.Music
@@ -72,10 +72,13 @@ The same parts can be written as text, one step after another. A bar line `|` st
 let riff = "a1! . a1 c2 | e2~ . d2 c2" |> Notes.on bass
 let four = "x x x x" |> Hits.on drum
 let roll = ". . . xxxx" |> Hits.on drum
+let pulse = ". a1 a1 a1 :4 | % | . c2 c2 c2 :4 | %" |> Notes.on bass
+let pad = "a3+c4+e4 | g3+b3+d4" |> Notes.on lead
 let stabs = [ A3; C4; E4 ] |> Chord.on lead |> Part.rhythm ". . . x . . . . . . x . . . . ."
 let wide = "a3 c4 e4 a4" |> Notes.over 3<beat> lead
 
 [ [ riff; four; stabs ] |> Bars.together 4<bar>
+  [ pulse; four; pad ] |> Bars.together 4<bar>
   [ riff; roll ] |> Bars.together 1<bar> ]
 |> Song.inOrder 126.0<bpm>
 |> Song.toWav "text.wav"
@@ -90,6 +93,9 @@ let wide = "a3 c4 e4 a4" |> Notes.over 3<beat> lead
 | `^` | an octave higher |
 | `x` | a hit; several in one step share it, so `xxxx` is a roll |
 | `\|` | the next bar |
+| `:4` | at the end of a bar: what the bar says, four times within it |
+| `%` | the bar before, once more |
+| `a3+c4+e4` | a chord, each note with its own marks |
 
 The steps of a bar share it equally: four steps are four beats, sixteen are sixteenths. `Notes.over 3<beat>` spreads a text over three beats instead of a bar. `Part.rhythm` strikes a chord on the rhythm a text gives.
 
@@ -130,6 +136,28 @@ let loose = hats |> Part.humanise 8<ms> 12<pct>
 ```
 
 `Part.swing` delays the off-beats. `Part.ghosts` adds quiet hits between the written ones. `Part.chanceAt 4<step> 40<pct>` plays the fourth step four times in ten. `Part.mutate` changes a note now and then. `Part.humanise` moves each hit by a few milliseconds. Chance is part of the song: the same song renders to the same file every time.
+
+## Instruments and how they are played
+
+The instruments of `Fonia.Instruments` play notes, chords and hits.
+
+```fsharp
+let walk = "a2 a2 c3 e3 | a2 g2 e2 g2" |> Notes.on Synths.warmBass
+let snare = ". x . x" |> Hits.on Synths.snare |> Part.volume -6.0<dB>
+
+let piano =
+    "a4 c5 e5 c5 | g4 b4 d5 b4"
+    |> Notes.on Acoustic.acousticGrandPiano
+    |> Part.strength "55 45 60 90 | 50 40 55 80"
+    |> Part.pedal "x ~ ~ ~ | x ~ x ~"
+    |> Part.volume 4.0<dB>
+
+[ [ walk; snare; piano ] |> Bars.together 4<bar> ]
+|> Song.inOrder 112.0<bpm>
+|> Song.toWav "piano.wav"
+```
+
+`Part.strength` says how hard each step is played, from 1 to 100. In `Part.pedal`, `x` presses the pedal, `~` keeps it down and `.` lets it up.
 
 ## A filter that moves
 
@@ -181,7 +209,7 @@ let page =
 | Effect | `por` glides to the note written; `arp 3<semi>` and `vib 30.0<cent>`, each given a name first |
 | Nothing new | `___`, or `__` for the instrument |
 
-`Tracker.blank 16<row> 3 |> printfn "%s"` prints an empty page of sixteen rows and three channels to paste and type over. A page is a part like any other: it goes into sections, and `Part.swing` or `Part.order` work on it.
+`Tracker.blank 16<row> 3 |> printfn "%s"` prints an empty page of sixteen rows and three channels to paste and type over. An instrument of `Fonia.Instruments` goes into `Tracker.voice` as a sound does; its volume is then how hard it is played, and it takes no effects. A page is a part like any other: it goes into sections, and `Part.swing` or `Part.order` work on it.
 
 ## A whole song
 
@@ -208,6 +236,8 @@ let arrange moment =
 ```
 
 `Song.toWav` returns `Ok ()`, or every mistake it found, together.
+
+Four whole songs are in [`songs`](songs/): Magnet Weather, Seven Lanterns Down, Copper Orchard and Salt Arithmetic.
 
 ## Licence
 

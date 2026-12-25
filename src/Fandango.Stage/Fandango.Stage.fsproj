@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Where a song is played while it can still be changed: a song cut into bars, each bar prepared by itself, and the stage that sends them to Fonia's running player one after another. The session the window opens uses it. It is not the library.</Description>
+    <IsPackable>false</IsPackable>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Lowering/Fandango.Lowering.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Travel.fs" />
+    <Compile Include="Track.fs" />
+    <Compile Include="Making.fs" />
+    <Compile Include="Placing.fs" />
+    <Compile Include="Bridge.fs" />
+    <Compile Include="Room.fs" />
+    <Compile Include="Voices.fs" />
+    <Compile Include="Conductor.fs" />
+    <Compile Include="Refusal.fs" />
+    <Compile Include="Stage.fs" />
+  </ItemGroup>
+</Project>

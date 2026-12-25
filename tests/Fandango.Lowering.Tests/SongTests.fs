@@ -47,14 +47,14 @@ let ``a song of two bars and one bar is twelve beats`` () =
 
 [<Fact>]
 /// <summary>
-/// A bad tempo, a section with a fault and a section that never ends are all reported together.
+/// A bad tempo and a section with a fault are reported together; a part that repeats for ever beside them is no fault.
 /// </summary>
-let ``a bad tempo, a faulty section and an endless one are reported together`` () =
+let ``a bad tempo and a faulty section are reported together and an endless part is no fault`` () =
     let endless = [ A3 ] |> Notes.on pluck
     let faulty = [] |> Notes.on pluck
 
     match [ section 1<bar>; endless; faulty ] |> Song.inOrder 0.0<bpm> with
-    | Song.Faulty faults -> agree ([ TempoNotAbove 0.0; InPart(NoNotes "Notes.on"); InPart(EndlessInOrder 2) ], faults)
+    | Song.Faulty faults -> agree ([ TempoNotAbove 0.0; InPart(NoNotes "Notes.on") ], faults)
     | Song.Made _ -> failwith "a song with faults was made"
 
 [<Fact>]

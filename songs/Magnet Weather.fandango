@@ -1,0 +1,69 @@
+// Fandango 1
+// #r "nuget: Fandango"
+// open Fonia
+// open Fonia.Music
+// open Fandango
+// open Fonia.Patch
+
+let kick =
+    Fonia.Synth.Synth.sineAt (Patch.envelope [ Fonia.Synth.Synth.exponential 0.0 0.1 190.0 -1.9; Fonia.Synth.Synth.straight 0.1 0.32 47.0 45.0 ])
+    |> Sound.lasting 0.32<s>
+    |> Synth.envelope { Attack = 0.001<s>; Decay = 0.3<s>; Sustain = 0.0; Release = 0.02<s> }
+
+let squelch =
+    Synth.saw Port.pitch
+    |> Filter.lowPass Port.cutoff (Q 9.0)
+    |> Synth.envelope { Attack = 0.002<s>; Decay = 0.16<s>; Sustain = 0.25; Release = 0.03<s> }
+    |> Synth.level 0.3
+
+let four = "x :4" |> Hits.on kick |> Part.volume -14.5<dB>
+let claps = ". x :2" |> Hits.on Synths.snare |> Part.volume -14.5<dB>
+let offbeats = ". . x . :4" |> Hits.on Synths.hat |> Part.volume -17.0<dB>
+let sixteenths = "x :16" |> Hits.on Synths.hat |> Part.strength "35 20 70 25 :4" |> Part.swing 54<pct> |> Part.volume -20.0<dB>
+let roll = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "15 20 25 30 | 30 35 40 45 | 45 50 55 60 | 60 70 80 95" |> Part.volume -15.0<dB>
+let lift = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -10.5<dB>
+let breath = "x | . | . | . | . | . | . | ." |> Hits.on Synths.air |> Part.volume -10.5<dB>
+let ground =
+    ". a1 a1 a1 :4 | % | . f1 f1 f1 :4 | . g1 g1 g1 :4"
+    |> Notes.on Synths.tightBass
+    |> Part.strength "50 70 55 90 :4"
+    |> Part.volume -3.0<dB>
+
+let riff =
+    "a2! . a2 a3 . a2 c3 . a2! g2 . a2 e3 . d3 c3 | a2! . a2 a3 . a2 c3 . a2! g2 . a2 e3 g3 e3 d3"
+
+let acid sweep = riff |> Notes.on squelch |> Part.steer Port.cutoff sweep |> Part.volume -7.5<dB>
+let body = riff |> Notes.on Synths.acidBass |> Part.volume -9.5<dB>
+
+let pad = "a3+c4+e4 | a3+c4+g4 | f3+a3+c4 | g3+b3+d4" |> Notes.on Synths.darkPad |> Part.volume -5.5<dB>
+
+let melody =
+    "e5~~~~~~~~ . . . . . . . . d5 . c5 . d5 . . | e5~~~~~~~~ . . . . . . . . g5 . e5 . d5 . . | c5~~~~~~~~ . . . . . . . . d5 . c5 . a4 . . | b4~~~~~~~~ . . . . . . . . g4 . a4 . b4 . ."
+    |> Notes.on Synths.stackedLead
+    |> Part.volume -5.0<dB>
+
+let answer = melody |> Part.shift 0.75<beat> |> Part.volume -10.0<dB>
+let farAnswer = melody |> Part.shift 1.5<beat> |> Part.volume -16.0<dB>
+
+type Moment =
+    | Arrival
+    | Pull
+    | Drift
+    | Build
+    | Storm
+    | Clearing
+
+let arrange moment =
+    match moment with
+    | Arrival -> [ four; offbeats; acid (Flow.rise 220.0<Hz> 700.0<Hz> 16<bar>) ] |> Bars.together 16<bar>
+    | Pull ->
+        let opening = Flow.rise 500.0<Hz> 1900.0<Hz> 12<bar> |> Flow.thenFall 700.0<Hz> 4<bar>
+        [ four; claps; offbeats; sixteenths; ground; body; acid opening ] |> Bars.together 16<bar>
+    | Drift -> [ breath; pad; melody; answer; farAnswer ] |> Bars.together 16<bar>
+    | Build -> [ roll; lift; acid (Flow.rise 300.0<Hz> 3200.0<Hz> 4<bar>); pad ] |> Bars.together 4<bar>
+    | Storm ->
+        let wave = Flow.rise 900.0<Hz> 3600.0<Hz> 8<bar> |> Flow.thenFall 1200.0<Hz> 8<bar>
+        [ breath; four; claps; offbeats; sixteenths; ground; body; acid wave; melody; answer; farAnswer ] |> Bars.together 16<bar>
+    | Clearing -> [ four; offbeats; acid (Flow.fall 1400.0<Hz> 200.0<Hz> 12<bar>); pad ] |> Bars.together 12<bar>
+
+let song = [ Arrival; Pull; Drift; Build; Storm; Storm; Clearing ] |> List.map arrange |> Song.inOrder 138.0<bpm>

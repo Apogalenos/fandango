@@ -35,9 +35,17 @@ module Pattern =
 
     val steered: acts: (Rational * Act) list -> pattern: Pattern<'a> -> Pattern<'a>
 
+    val mannered: manner: Manner -> pattern: Pattern<'a> -> Pattern<'a>
+
     val begunAt: beat: Rational -> before: Pattern<'a> list -> pattern: Pattern<'b> -> Pattern<'b>
 
     val withinCycle: change: (Pattern<'a> -> Result<Pattern<'a>, KernelFault>) -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
+
+    val rearranged: change: (Pattern<'a> -> Result<Pattern<'a>, KernelFault>) -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
+
+    val once: pattern: Pattern<'a> -> Pattern<'a>
+
+    val voice: number: int -> pattern: Pattern<'a> -> Result<Pattern<'a>, KernelFault>
 
     val extent: pattern: Pattern<'a> -> Extent
 

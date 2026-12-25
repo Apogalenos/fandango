@@ -21,6 +21,21 @@ type row
 [<Measure>]
 type semi
 
+[<Measure>]
+type ch
+
+/// <summary>
+/// A degree of a turn, as Fonia counts it.
+/// </summary>
+[<Measure>]
+type degree = Fonia.Place.degree
+
+/// <summary>
+/// A metre, as Fonia counts it.
+/// </summary>
+[<Measure>]
+type metre = Fonia.Place.metre
+
 module internal Units =
 
     /// <summary>
@@ -57,6 +72,27 @@ module internal Units =
     /// <param name="distance">The semitones.</param>
     /// <returns>The whole number.</returns>
     let semitonesOf (distance: int<semi>) = int distance
+
+    /// <summary>
+    /// A direction as a plain number.
+    /// </summary>
+    /// <param name="direction">The direction.</param>
+    /// <returns>The degrees.</returns>
+    let degreesOf (direction: float<degree>) = float direction
+
+    /// <summary>
+    /// A distance as a plain number.
+    /// </summary>
+    /// <param name="distance">The distance.</param>
+    /// <returns>The metres.</returns>
+    let metresOf (distance: float<metre>) = float distance
+
+    /// <summary>
+    /// The number of a channel as a plain whole number.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>The whole number.</returns>
+    let channelOf (channel: int<ch>) = int channel
 
     /// <summary>
     /// A share in per cent as a plain whole number.
@@ -99,6 +135,13 @@ module internal Units =
     /// <param name="beats">The beats.</param>
     /// <returns>The float.</returns>
     let beatsOf (beats: float<beat>) = float beats
+
+    /// <summary>
+    /// A number of decibels as a plain float.
+    /// </summary>
+    /// <param name="decibels">The decibels.</param>
+    /// <returns>The float.</returns>
+    let decibelsOf (decibels: float<Fonia.dB>) = float decibels
 
     /// <summary>
     /// The beats of one step when a stretch of beats is shared into a count of equal steps.

@@ -1,0 +1,61 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="clr-namespace:Dock.Avalonia.Themes.Fluent;assembly=Dock.Avalonia.Themes.Fluent"
+             x:Class="Fandango.Host.DeskApp"
+             RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+        <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockDocumentTabStripMaskBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#1F808090" />
+        <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#14808090" />
+        <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockSeparatorBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockBorderStrongBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="Transparent" />
+        <Thickness x:Key="DockDocumentContentBorderThickness">0</Thickness>
+        <Thickness x:Key="DockDocumentTabItemPadding">12,4</Thickness>
+        <CornerRadius x:Key="DockDocumentTabItemCornerRadius">8</CornerRadius>
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Light">
+                <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#1F1F1F" />
+                <SolidColorBrush x:Key="DockTabSelectedForegroundBrush" Color="#1F1F1F" />
+                <SolidColorBrush x:Key="DockDocumentTabSelectedForegroundBrush" Color="#1F1F1F" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Dark">
+                <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#F0F0F4" />
+                <SolidColorBrush x:Key="DockTabSelectedForegroundBrush" Color="#F0F0F4" />
+                <SolidColorBrush x:Key="DockDocumentTabSelectedForegroundBrush" Color="#F0F0F4" />
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <dock:DockFluentTheme />
+        <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <Style Selector="Button.round">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="RenderTransform" Value="scale(1)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.round:pointerover">
+            <Setter Property="RenderTransform" Value="scale(1.08)" />
+        </Style>
+        <Style Selector="Button.round:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.92)" />
+        </Style>
+    </Application.Styles>
+</Application>

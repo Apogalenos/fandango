@@ -1,0 +1,20 @@
+// Fandango 1
+// #r "nuget: Fandango"
+// open Fonia
+// open Fonia.Music
+// open Fandango
+// open Fonia.Patch
+
+let kick =
+    Fonia.Synth.Synth.sineAt (Patch.envelope [ Fonia.Synth.Synth.exponential 0.0 0.1 190.0 -1.9; Fonia.Synth.Synth.straight 0.1 0.32 47.0 45.0 ])
+    |> Sound.lasting 0.32<s>
+    |> Synth.envelope { Envelope.pluck with Decay = 0.3<s> }
+
+let beat = "x :4" |> Hits.on kick |> Part.volume -8.0<dB>
+let hats = ". . x . :4" |> Hits.on Synths.hat |> Part.volume -14.0<dB> |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5<beat>
+let bass = ". a1 a1 a1 :4" |> Notes.on Synths.tightBass |> Part.volume -7.0<dB>
+let squelch = Synth.saw Port.pitch |> Filter.lowPass Port.cutoff (Q 9.0) |> Synth.envelope Envelope.pluck |> Synth.level 0.3
+let sweep = Flow.rise 250.0<Hz> 3500.0<Hz> 16<bar> |> Flow.thenFall 250.0<Hz> 16<bar>
+let acid = "a2! . a3 a2 . c3 a2! . g2 a2 . e3! . d3 c3 a2" |> Notes.on squelch |> Part.steer Port.cutoff sweep |> Part.volume -9.0<dB> |> Part.path (Path.round (Place.at 0.0<degree> 1.5<metre>) 4<bar>)
+
+let song = [ [ beat; hats; bass; acid ] |> Bars.together 64<bar> ] |> Song.inOrder 138.0<bpm>

@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <ShouldIncludeNativeHarfBuzzSharp>false</ShouldIncludeNativeHarfBuzzSharp>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Farfbuzz.HarfBuzzSharp" />
+    <PackageReference Update="FSharp.Core" VersionOverride="10.1.401" />
+    <PrunePackageReference Include="HarfBuzzSharp" Version="99.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="99.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="99.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="99.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="99.0.0" />
+  </ItemGroup>
+</Project>

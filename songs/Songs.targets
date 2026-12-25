@@ -1,0 +1,21 @@
+<Project>
+  <ItemGroup>
+    <SampleSong Include="$(MSBuildThisFileDirectory)Magnet Weather.fandango" Module="MagnetWeather" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Seven Lanterns Down.fandango" Module="SevenLanternsDown" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Copper Orchard.fandango" Module="CopperOrchard" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Salt Arithmetic.fandango" Module="SaltArithmetic" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Little Acid.fandango" Module="LittleAcid" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Little Arpeggio.fandango" Module="LittleArpeggio" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Little Anthem.fandango" Module="LittleAnthem" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Little Dancefloor.fandango" Module="LittleDancefloor" />
+  </ItemGroup>
+  <Target Name="SongModules" BeforeTargets="CoreCompile" Inputs="@(SampleSong);$(MSBuildThisFileFullPath)" Outputs="$(BaseIntermediateOutputPath)songs/%(SampleSong.Module).fs">
+    <PropertyGroup>
+      <SongModule>%(SampleSong.Module)</SongModule>
+      <SongFile>$([System.IO.File]::ReadAllText('%(SampleSong.FullPath)').Replace('// open ', 'open '))</SongFile>
+      <SongText>$(SongFile.Substring($(SongFile.IndexOf('open Fonia'))))</SongText>
+      <SongSource>module internal Fandango.Songs.$(SongModule)%0A%0A$(SongText)</SongSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)songs/$(SongModule).fs" Lines="$([MSBuild]::Escape($(SongSource)))" Overwrite="true" />
+  </Target>
+</Project>

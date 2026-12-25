@@ -79,7 +79,8 @@ let private expectedAt strike beat =
       Length = whole 1
       Sample = at120 beat
       Gain = 0.0<dB>
-      Steerings = [] }
+      Steerings = []
+      Manners = [] }
 
 /// <summary>
 /// The closed form of the session: nothing before the landing at 8, the old part from 8 to 24, the new from 24, up to the beat handed.
@@ -214,7 +215,9 @@ let receivedPhrase until simulated =
         | Sounded(sound, note) -> at * 1.0<beat>, Phrase.note sound note (length * 1.0<beat>)
         | Accented(sound, note) -> at * 1.0<beat>, Phrase.note (Strength.strong sound) note (length * 1.0<beat>)
         | Struck(sound, Normal) -> at * 1.0<beat>, Phrase.hit sound C1
-        | Struck(sound, Soft) -> at * 1.0<beat>, Phrase.hit (Strength.soft sound) C1)
+        | Struck(sound, Soft) -> at * 1.0<beat>, Phrase.hit (Strength.soft sound) C1
+        | Beaten _
+        | Performed _ -> failwith "the figures are played on sounds only")
     |> Phrase.at
     |> Phrase.tempo 120.0<bpm>
 

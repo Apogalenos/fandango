@@ -4,11 +4,12 @@
 #
 # path                    annotations   reason
 src/Fandango.Kernel/Chance.fs 1 the list of bytes: uint64 is inline and generic, so nothing before the fold fixes the element type as byte
-src/Fandango.Written/Units.fs 10 a unit of measure on a parameter cannot be inferred: the verbs take int<row/beat>, int<row>, int<semi>, int<step>, int<hit>, int<bar>, int<pct>, int<ms>, int<beat> and float<beat>, and each is read once here so that no other file annotates
+src/Fandango.Written/Units.fs 14 a unit of measure on a parameter cannot be inferred: the verbs take int<row/beat>, int<row>, int<semi>, int<ch>, int<step>, int<hit>, int<bar>, int<pct>, int<ms>, int<beat>, float<beat>, float<dB>, float<degree> and float<metre>, and each is read once here so that no other file annotates
 src/Fandango.Lowering/Song.fs 1 the tempo is a float of the unit bpm that nothing before the call can fix
 src/Fandango.Offline/Offline.fs 1 File.WriteAllBytes has an overload on a span and one on an array and the bytes of the writer are a read-only memory
-src/Fandango.Written/Notes.fs 11 the two overloads of Notes.Of differ only by the type of the piped argument (a figure or a list of notes), which overload resolution needs written, and each of the two inline functions (Notes.on and Notes.over) names its statically resolved type variable and the signature of the member it asks for; and the overload for a text names the type of the text
+src/Fandango.Written/Notes.fs 28 the two overloads of Notes.Of differ only by the type of the piped argument (a figure or a list of notes), which overload resolution needs written, and each of the two inline functions (Notes.on and Notes.over) names its statically resolved type variable and the signature of the member it asks for; and the overload for a text names the type of the text; Notes.on and Chord.on have one overload for a sound and one for an instrument, told apart only by the type written; Hits.Of and Hits.on likewise, and the inline Hits.evenly and Hits.over name their statically resolved type variable and the signature of the member they ask for
 src/Fandango.Written/TrackerRow.fs 7 the seven overloads differ only by how many cells the tuple holds, which overload resolution needs written
 src/Fandango.Written/Tracker.fs 3 the inline Tracker.rows names its statically resolved type variable and the signature of the member it asks for
+src/Fandango.Written/TrackerPage.fs 2 the two overloads of Voicing.Of differ only by the type of their argument, which overload resolution needs written
 src/Fandango.Session/Clock.fs 1 the sample's type is not fixed by anything before BigInteger's constructor, which has nine overloads
 src/Fandango.Playing/Cell.fs 2 the cell is a ref and its field is passed by reference to Interlocked and Volatile, whose many overloads need the type of the ref written before its contents are named

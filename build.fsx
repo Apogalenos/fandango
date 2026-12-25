@@ -612,11 +612,11 @@ let comments () = problemsOf "Comments" commentProblems
 /// </summary>
 /// <returns>The findings.</returns>
 /// <remarks>
-/// The check follows the rules. The sample songs under docs/songs are what a user would type, and a user writes no documentation lines: they are left out.
+/// The check follows the rules. The sample songs under songs and docs/songs are what a user would type, and a user writes no documentation lines: they are left out.
 /// </remarks>
 let documentation () =
     problemsOf "Documentation" (documentationProblems true)
-    |> List.filter (fun found -> not (underFolder "docs/songs" found.Location))
+    |> List.filter (fun found -> [ "songs"; "docs/songs" ] |> List.forall (fun folder -> not (underFolder folder found.Location)))
 
 let testAttribute = Regex(@"\[<\s*(Fact|Theory|Property)\b")
 let skippedTest = Regex(@"\bSkip\s*=")

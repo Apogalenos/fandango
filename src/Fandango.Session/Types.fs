@@ -182,6 +182,8 @@ type Sounding =
         Gain: float<dB>
         /// What moves its controls, the innermost first, each with the beat it is counted from.
         Steerings: Steering list
+        /// How it is played, the innermost first, each with the beat it is counted from.
+        Manners: PlacedManner list
     }
 
 /// <summary>

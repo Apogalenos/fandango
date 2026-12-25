@@ -178,3 +178,62 @@ let ``the empty page is printed as the rows of a list`` () =
 let ``an empty page always has a row and two to eight channels`` () =
     agree (Tracker.blank 1<row> 2, Tracker.blank 0<row> 1)
     agree (Tracker.blank 1<row> 8, Tracker.blank 1<row> 9)
+
+let private three =
+    [ (a_2, ba, ___, ___), (e_4, le, ___, ar3), (hit, ba, ___, ___)
+      (___, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (g_1, __, v32, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (g_4, __, ___, ___), (hit, __, ___, ___) ]
+
+let private second = three |> List.map (fun (_, cell, _) -> cell)
+
+/// <summary>
+/// What sounds and when, with what moves it, in the first beats of a part.
+/// </summary>
+/// <param name="part">The part.</param>
+/// <returns>The strikes, their stretches and their steerings.</returns>
+let private heard part =
+    eventsOf 0 12 part |> List.map (fun event -> event.Value, event.Whole, event.Steerings)
+
+/// <summary>
+/// A channel taken from a page is the page written with that channel alone, effects and repeats included.
+/// </summary>
+[<Fact>]
+let ``a channel of a page is that channel written alone`` () =
+    let taken = three |> Tracker.rows 2<row/beat> |> Tracker.channel 2<ch>
+    Assert.NotEmpty(heard taken)
+    agree (second |> alone |> heard, heard taken)
+    agree (three |> List.map (fun (cell, _, _) -> cell) |> alone |> heard, three |> Tracker.rows 2<row/beat> |> Tracker.channel 1<ch> |> heard)
+
+/// <summary>
+/// What was done to the page is done to the channel, and the channel takes the verbs of any part.
+/// </summary>
+[<Fact>]
+let ``a channel keeps what was done to its page and is moved like any part`` () =
+    let page = three |> List.append three |> Tracker.rows 2<row/beat>
+    let channel = second |> List.append second |> alone
+    let changes = [ Part.turn 1<step>; Part.shift 0.5<beat>; Part.slip 1<step> 1<bar>; Part.order [ 1<bar>; 1<bar> ]; Part.steer Port.cutoff (Flow.hold 800.0<Hz>); Part.from 3<bar> ]
+
+    changes
+    |> List.iter (fun change ->
+        Assert.NotEmpty(channel |> change |> heard)
+        agree (channel |> change |> heard, page |> change |> Tracker.channel 2<ch> |> heard)
+        agree (channel |> change |> heard, page |> Tracker.channel 2<ch> |> change |> heard))
+
+/// <summary>
+/// A channel that says nothing is silent for as long as the page.
+/// </summary>
+[<Fact>]
+let ``a channel without a note is silent`` () =
+    agree ([], second |> alone |> Tracker.channel 2<ch> |> heard)
+
+/// <summary>
+/// The channels are counted from one, up to those the page has, and a melody has none.
+/// </summary>
+[<Fact>]
+let ``a channel that is not in the page is a fault`` () =
+    let page = three |> Tracker.rows 2<row/beat>
+    agree ([ ChannelNotInPage 0 ], page |> Tracker.channel 0<ch> |> faultsOf)
+    agree ([ ChannelNotInPage 4 ], page |> Tracker.channel 4<ch> |> faultsOf)
+    agree ([ ChannelNotInPage 1 ], [ A2; C3 ] |> Notes.on bass |> Tracker.channel 1<ch> |> faultsOf)
+    agree ([ PageEmpty "Tracker.rows" ], [] |> alone |> Tracker.channel 1<ch> |> faultsOf)

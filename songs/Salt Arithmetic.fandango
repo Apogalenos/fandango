@@ -1,0 +1,106 @@
+// Fandango 1
+// #r "nuget: Fandango"
+// open Fonia
+// open Fonia.Music
+// open Fandango
+// open Fonia.Patch
+// open Fandango.Tracker
+
+let kick =
+    Fonia.Synth.Synth.sineAt (Patch.envelope [ Fonia.Synth.Synth.exponential 0.0 0.08 210.0 -2.0; Fonia.Synth.Synth.straight 0.08 0.26 54.0 50.0 ])
+    |> Sound.lasting 0.26<s>
+    |> Synth.envelope { Attack = 0.001<s>; Decay = 0.24<s>; Sustain = 0.0; Release = 0.02<s> }
+
+let voice resonance decay =
+    Synth.saw Port.pitch
+    |> Filter.lowPass Port.cutoff (Q resonance)
+    |> Synth.envelope { Attack = 0.002<s>; Decay = decay; Sustain = 0.2; Release = 0.03<s> }
+    |> Synth.level 0.3
+
+let backbeat = ". x :2" |> Hits.on Synths.snare |> Part.volume -16.2<dB>
+let skips = ". x :8" |> Hits.on Synths.snare |> Part.chanceAt 8<step> 55<pct> |> Part.strength "20 25 20 35 :4" |> Part.volume -19.2<dB>
+let ticking = "x . x x . x x . x x . x x . x x" |> Hits.on Synths.hat |> Part.strength "75 35 50 30 :4" |> Part.swing 57<pct> |> Part.volume -19.2<dB>
+
+let ki = kick |> Tracker.voice
+let qu = voice 10.0 0.14<s> |> Tracker.voice
+let an = voice 7.0 0.2<s> |> Tracker.voice
+
+let page =
+    [ (e_2, qu, ___, ___), (off, __, ___, ___), (hit, ki, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (e_3, __, v52, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (hit, __, ___, ___)
+      (g_2, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (e_2, __, v44, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (b_2, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (b_3, an, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (a_3, __, ___, ___), (hit, __, ___, ___)
+      (___, __, ___, ___), (g_3, __, ___, por), (___, __, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (e_3, __, v48, ___), (hit, __, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (fs3, __, v44, ___), (___, __, ___, ___)
+      (e_2, __, ___, ___), (off, __, ___, ___), (hit, __, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (e_3, __, v52, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (as2, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (b_2, __, v44, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (___, __, ___, ___), (hit, __, ___, ___)
+      (d_3, __, ___, ___), (___, __, ___, ___), (___, __, ___, ___)
+      (off, __, ___, ___), (g_3, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (b_3, __, ___, ___), (hit, __, ___, ___)
+      (___, __, ___, ___), (d_4, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (off, __, ___, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (b_3, __, v48, ___), (___, __, ___, ___)
+      (___, __, ___, ___), (as3, __, ___, por), (___, __, ___, ___)
+      (___, __, ___, ___), (a_3, __, ___, ___), (hit, __, ___, ___) ]
+    |> Tracker.rows 4<row/beat>
+
+let asked sweep = page |> Tracker.channel 1<ch> |> Part.steer Port.cutoff sweep |> Part.volume -5.7<dB>
+let answered sweep = page |> Tracker.channel 2<ch> |> Part.steer Port.cutoff sweep |> Part.volume -6.2<dB>
+let broken = page |> Tracker.channel 3<ch> |> Part.volume -15.2<dB>
+
+let ground = "e1 . . e1 . . . e1 . . e1 . . e1 . g1 | c1 . . c1 . . . c1 . . d1 . . d1 . d1" |> Notes.on Synths.punchBass |> Part.volume -5.2<dB>
+
+let counting = "e5 g5 b5 d6 b5 g5 fs5 b4" |> Notes.on Synths.tineKeys |> Part.strength "70 45 55 80 50 40 60 35"
+let one = counting |> Part.volume -10.2<dB>
+let two = counting |> Part.slip 1<step> 2<bar> |> Part.volume -11.7<dB>
+
+let pad = "e3+b3+d4+g4 | c3+g3+b3+e4 | a2+e3+c4+g4 | b2+fs3+d4+a4" |> Notes.on Synths.ensemblePad |> Part.volume -10.2<dB>
+
+let line =
+    "b4~~~~~~~~~~ . . . . . . . . . . d5 . e5 . . | g5~~~~ . . . . fs5 . e5 . d5~~~ . . . b4 . . | c5~~~~~~~~~~ . . . . . . . . . . e5 . g5 . . | fs5~~~~~~~~ . . . . . . . . d5 . b4 . a4 . ."
+    |> Notes.on Synths.hollowLead
+    |> Part.volume -5.7<dB>
+
+let crowd = "x :4 | x :8" |> Hits.on Synths.snare |> Part.strength "25 30 40 50 | 60 70 80 95" |> Part.volume -15.2<dB>
+
+type Sum =
+    | Tally
+    | Trade
+    | Remainder
+    | Carry
+    | Total
+    | Proof
+
+let work sum =
+    match sum with
+    | Tally -> [ ticking; one; broken ] |> Bars.together 8<bar>
+    | Trade ->
+        let lower, higher = Flow.rise 300.0<Hz> 1800.0<Hz> 16<bar>, Flow.rise 600.0<Hz> 2600.0<Hz> 16<bar>
+        [ broken; backbeat; skips; ticking; ground; asked lower; answered higher ] |> Bars.together 16<bar>
+    | Remainder -> [ one; two; line; pad ] |> Bars.together 16<bar>
+    | Carry ->
+        let lower, higher = Flow.rise 300.0<Hz> 2800.0<Hz> 4<bar>, Flow.rise 500.0<Hz> 3400.0<Hz> 4<bar>
+        [ crowd; asked lower; answered higher; pad ] |> Bars.together 4<bar>
+    | Total ->
+        let lower, higher = Flow.rise 800.0<Hz> 2800.0<Hz> 16<bar>, Flow.fall 3200.0<Hz> 1000.0<Hz> 16<bar>
+        [ broken; backbeat; skips; ticking; ground; one; line; asked lower; answered higher; pad ]
+        |> Bars.together 16<bar>
+    | Proof -> [ ticking; one; two; broken ] |> Bars.together 8<bar>
+
+let song = [ Tally; Trade; Remainder; Carry; Total; Total; Proof ] |> List.map work |> Song.inOrder 140.0<bpm>

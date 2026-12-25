@@ -24,6 +24,7 @@ type Recipe =
     | Cut of from: int * length: int * Recipe
     | Choose of kind: int * share: int * Recipe
     | Steers of value: int * Recipe
+    | Plays of kind: int * Recipe
 
 /// <summary>
 /// The pattern a maker gave, or the pattern it was given when the maker refused: a recipe always builds something.
@@ -83,6 +84,14 @@ let rec build recipe =
 
         Pattern.chosen choice pattern |> orElse pattern
     | Steers(value, inner) -> build inner |> Pattern.steered [ whole 0, Steer.set Port.cutoff (float value * 1.0<Hz>) ]
+    | Plays(kind, inner) ->
+        let manner =
+            match kind with
+            | 0 -> Strengths(lengthOf 2 1, [ whole 0, Some 40; whole 1, None; rat 3 2, Some 90 ])
+            | 1 -> Pedalling(lengthOf 3 1, [ { Down = whole 0; Up = whole 2; Changed = false; Again = false } ])
+            | _ -> Volume 3.0
+
+        build inner |> Pattern.mannered manner
 
 let private lengths = Gen.elements [ 1, 4; 1, 3; 1, 2; 1, 1; 3, 2; 2, 1 ]
 
@@ -119,6 +128,7 @@ let rec finiteRecipesWith chance depth =
               1, Gen.map2 (fun count inner -> Times(count, inner)) (Gen.choose (1, 3)) smaller
               2, Gen.map2 (fun (numerator, denominator) inner -> Rotate(numerator, denominator, inner)) (Gen.elements [ 1, 1; 1, 2; 3, 2; 2, 1; 5, 3; 0, 1; 4, 1 ]) smaller
               1, Gen.map2 (fun value inner -> Steers(value, inner)) (Gen.choose (1, 3)) smaller
+              1, Gen.map2 (fun kind inner -> Plays(kind, inner)) (Gen.choose (0, 2)) smaller
               1, Gen.map2 (fun (from, length) inner -> Cut(from, length, inner)) (Gen.zip (Gen.choose (0, 2)) (Gen.choose (1, 3))) smaller
               (match chance with
                | true -> 3
@@ -150,7 +160,9 @@ let anyRecipesWith chance =
 
     let steered = Gen.map2 (fun value inner -> Steers(value, inner)) (Gen.choose (1, 3)) (Gen.oneof [ looping; moved; slipped ])
 
-    Gen.frequency [ 5, finite; 2, steered; 3, looping; 2, moved; 1, both; 2, windowed; 2, slipped; 1, cut ]
+    let played = Gen.map2 (fun kind inner -> Plays(kind, inner)) (Gen.choose (0, 2)) (Gen.oneof [ looping; moved; slipped ])
+
+    Gen.frequency [ 5, finite; 2, steered; 2, played; 3, looping; 2, moved; 1, both; 2, windowed; 2, slipped; 1, cut ]
 
 /// <summary>
 /// Generates recipes of patterns that may be endless and may hold choices of chance and groove.

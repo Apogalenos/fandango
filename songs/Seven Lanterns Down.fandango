@@ -1,0 +1,75 @@
+// Fandango 1
+// #r "nuget: Fandango"
+// open Fonia
+// open Fonia.Music
+// open Fandango
+// open Fonia.Patch
+
+let kick =
+    Fonia.Synth.Synth.sineAt (Patch.envelope [ Fonia.Synth.Synth.exponential 0.0 0.07 240.0 -2.2; Fonia.Synth.Synth.straight 0.07 0.24 52.0 49.0 ])
+    |> Sound.lasting 0.24<s>
+    |> Synth.envelope { Attack = 0.001<s>; Decay = 0.22<s>; Sustain = 0.0; Release = 0.02<s> }
+
+let wire =
+    Synth.saw Port.pitch
+    |> Filter.lowPass Port.cutoff (Q 12.0)
+    |> Synth.envelope { Attack = 0.001<s>; Decay = 0.1<s>; Sustain = 0.12; Release = 0.02<s> }
+    |> Synth.level 0.3
+
+let four = "x :4" |> Hits.on kick |> Part.volume -14.0<dB>
+let gallop = "x . x x x . x x x . x x x . x x" |> Hits.on Synths.hat |> Part.strength "30 30 85 45 :4" |> Part.volume -18.0<dB>
+let rattle = Synths.snare |> Hits.evenly 5<hit> 16<step> |> Part.turn 2<step> |> Part.strength "35 35 60 40 :4" |> Part.volume -17.0<dB>
+let crack = ". . . . x . . . . . . . x . . x" |> Hits.on Synths.snare |> Part.volume -14.5<dB>
+
+let seven =
+    "d2! . d2 ds2 . d2 d3 . d2 f2! . ds2 d2 . c3 d2 . a2 gs2! . d2 ds2 . d3 d2 . f2 ds2"
+    |> Notes.over 7<beat> wire
+
+let lanterns sweep = seven |> Part.steer Port.cutoff sweep |> Part.volume -5.5<dB>
+let follower sweep = lanterns sweep |> Part.shift 0.75<beat> |> Part.volume -10.5<dB>
+
+let floor =
+    ". d1 d1 . d1 d1 . d1 . d1 d1 . d1 . ds1 d1 | . d1 d1 . d1 d1 . d1 . f1 f1 . ds1 . ds1 c1"
+    |> Notes.on Synths.growlBass
+    |> Part.strength "60 90 70 80 :4"
+    |> Part.volume -3.5<dB>
+
+let stabs =
+    ". . . d4+f4+gs4 . . . . . . d4+f4+gs4 . . . . . | . . . . . . d4+f4+gs4 . . . . . . . . ."
+    |> Notes.on Synths.organ
+    |> Part.volume -3.5<dB>
+
+let fog = "d3+a3+f4 | d3+gs3+f4 | ds3+g3+ds4 | c3+g3+e4" |> Notes.on Synths.bloomPad |> Part.volume -7.0<dB>
+
+let bells =
+    "d5 . . a5 . . gs5 . . f5 . . ds5 . . . | . . d5 . . c5 . . ds5 . . . a4 . . ."
+    |> Notes.on Synths.singingPluck
+    |> Part.strength "70 45 60 40 | 55 40 65 35"
+    |> Part.volume -3.0<dB>
+
+let climb = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "20 25 30 35 | 40 45 50 55 | 55 60 65 70 | 70 80 90 100" |> Part.volume -12.0<dB>
+let siren = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -10.0<dB>
+
+type Stair =
+    | First
+    | Second
+    | Cellar
+    | Match
+    | Furnace
+    | Embers
+
+let descend stair =
+    match stair with
+    | First -> [ four; gallop; lanterns (Flow.rise 180.0<Hz> 900.0<Hz> 14<bar>) ] |> Bars.together 14<bar>
+    | Second ->
+        [ four; gallop; rattle; floor; lanterns (Flow.rise 700.0<Hz> 2400.0<Hz> 14<bar>); stabs ]
+        |> Bars.together 14<bar>
+    | Cellar -> [ bells; lanterns (Flow.fall 900.0<Hz> 160.0<Hz> 12<bar>); fog ] |> Bars.together 12<bar>
+    | Match -> [ climb; siren; bells; lanterns (Flow.rise 200.0<Hz> 3000.0<Hz> 4<bar>) ] |> Bars.together 4<bar>
+    | Furnace ->
+        let heat = Flow.rise 1100.0<Hz> 3400.0<Hz> 7<bar> |> Flow.thenFall 900.0<Hz> 7<bar>
+        [ four; gallop; rattle; crack; floor; lanterns heat; follower heat; stabs ]
+        |> Bars.together 14<bar>
+    | Embers -> [ four; gallop; bells; lanterns (Flow.fall 1200.0<Hz> 150.0<Hz> 8<bar>) ] |> Bars.together 8<bar>
+
+let song = [ First; Second; Cellar; Match; Furnace; Furnace; Embers ] |> List.map descend |> Song.inOrder 145.0<bpm>

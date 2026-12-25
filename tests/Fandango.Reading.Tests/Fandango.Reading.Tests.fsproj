@@ -12,6 +12,8 @@
     <Compile Include="HitsTests.fs" />
     <Compile Include="SentenceTests.fs" />
     <Compile Include="DamageTests.fs" />
+    <Compile Include="RepeatTests.fs" />
+    <Compile Include="MannerTextTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FsCheck" />

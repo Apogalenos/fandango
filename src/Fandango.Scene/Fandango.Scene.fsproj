@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The scene at one beat: the places, the loudspeakers and the points, read from a session and a layout. Pure.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Reading/Fandango.Reading.fsproj" />
+    <ProjectReference Include="../Fandango.Session/Fandango.Session.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../songs/*.fandango" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Scene.fs" />
+    <Compile Include="Picture.fs" />
+    <Compile Include="Sixel.fs" />
+    <Compile Include="SongFile.fs" />
+    <Compile Include="Desk.fs" />
+    <Compile Include="Lesson.fs" />
+    <Compile Include="Offer.fs" />
+    <Compile Include="Script.fs" />
+    <Compile Include="Habits.fs" />
+    <Compile Include="Tunes.fs" />
+    <Compile Include="Foresight.fs" />
+    <Compile Include="Motion.fs" />
+    <Compile Include="Board.fs" />
+    <Compile Include="Syntax.fs" />
+    <Compile Include="Cells.fs" />
+  </ItemGroup>
+</Project>

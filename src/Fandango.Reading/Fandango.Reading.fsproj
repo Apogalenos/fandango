@@ -13,6 +13,8 @@
     <Compile Include="NotesReader.fs" />
     <Compile Include="HitWords.fs" />
     <Compile Include="HitsReader.fs" />
+    <Compile Include="StrengthsReader.fs" />
+    <Compile Include="PedalReader.fs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fandango.Reading.Tests" />

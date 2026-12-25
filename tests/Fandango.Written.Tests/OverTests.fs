@@ -45,7 +45,7 @@ let ``notes over four beats are the part of notes on`` () =
 /// </summary>
 let ``a figure of two bars over six beats is squeezed to three quarters`` () =
     let part = Notes.inOrder [ barOf [ A3; E4 ]; barOf [ C4 ] ] |> Notes.over 6<beat> pluck
-    agree ([ A3, whole 0; E4, rat 3 2; C4, whole 3; A3, whole 6 ], onsetsOf 0 7 part |> List.map (fun (strike, beat) -> (match strike with Sounded(_, note) -> note | Struck _ | Accented _ -> failwith "a hit"), beat))
+    agree ([ A3, whole 0; E4, rat 3 2; C4, whole 3; A3, whole 6 ], onsetsOf 0 7 part |> List.map (fun (strike, beat) -> (match strike with Sounded(_, note) -> note | Struck _ | Performed _ | Beaten _ | Accented _ -> failwith "a hit"), beat))
 
 [<Fact>]
 /// <summary>

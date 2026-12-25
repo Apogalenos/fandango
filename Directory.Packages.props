@@ -3,7 +3,21 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Fonia" Version="1.0.0-alpha.1" />
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageVersion Include="AvaloniaEdit.TextMate" Version="12.0.0" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.FuncUI" Version="2.0.0" />
+    <PackageVersion Include="Dock.Avalonia" Version="12.2.0" />
+    <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageVersion Include="Dock.Model.Avalonia" Version="12.2.0" />
+    <PackageVersion Include="Farfbuzz.HarfBuzzSharp" Version="1.0.0-rc.4" />
+    <PackageVersion Include="Fonia" Version="1.0.0-beta.3" />
+    <PackageVersion Include="Fonia.Instruments" Version="1.0.0-beta.3" />
+    <PackageVersion Include="XenoAtom.Terminal.UI" Version="3.13.0" />
+    <PackageVersion Include="FSharp.Compiler.Service" Version="43.12.401" />
     <PackageVersion Include="FSharp.Core" Version="10.1.400" />
     <PackageVersion Include="FsCheck" Version="3.4.0" />
     <PackageVersion Include="FsCheck.Xunit" Version="3.4.0" />

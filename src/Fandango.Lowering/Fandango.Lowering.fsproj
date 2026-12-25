@@ -9,12 +9,18 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fandango.Lowering.Tests" />
+    <InternalsVisibleTo Include="Fandango.Written.Tests" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SongFault.fs" />
     <Compile Include="Moving.fs" />
+    <Compile Include="Manners.fs" />
+    <Compile Include="Performance.fs" />
     <Compile Include="Lower.fs" />
     <Compile Include="Song.fs" />
     <Compile Include="Lowered.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fandango.Stage" />
   </ItemGroup>
 </Project>

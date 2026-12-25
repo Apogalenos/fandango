@@ -9,6 +9,7 @@
     <Compile Include="Numbers.fs" />
     <Compile Include="Time.fs" />
     <Compile Include="Span.fs" />
+    <Compile Include="Voyage.fs" />
     <Compile Include="Event.fs" />
     <Compile Include="Chance.fs" />
     <Compile Include="Pattern.fsi" />

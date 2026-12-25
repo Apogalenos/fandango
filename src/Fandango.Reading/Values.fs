@@ -53,11 +53,12 @@ type SoundingNote =
     }
 
 /// <summary>
-/// What a step of a text of notes holds: nothing, or a note.
+/// What a step of a text of notes holds: nothing, a note, or the notes of a chord, each with its own marks.
 /// </summary>
 type NoteStep =
     | Silent
     | Sounds of SoundingNote
+    | Stacked of SoundingNote list
 
 /// <summary>
 /// One subdivision of a step of a text of hits: a hit, or nothing.
@@ -65,6 +66,14 @@ type NoteStep =
 type Subdivision =
     | Hit
     | Gap
+
+/// <summary>
+/// One step of a text of pedalling: the pedal goes down, stays down, or is up.
+/// </summary>
+type PedalStep =
+    | Press
+    | Keep
+    | Lift
 
 /// <summary>
 /// A text of notes as it was read: bars of steps.
@@ -75,3 +84,13 @@ type NotesText = ReadBar<NoteStep> list
 /// A text of hits as it was read: bars of steps, each step the subdivisions that share it equally.
 /// </summary>
 type HitsText = ReadBar<Subdivision list> list
+
+/// <summary>
+/// A text of strengths as it was read: bars of steps, each a share in per cent, or nothing where the notes are left as they are.
+/// </summary>
+type StrengthsText = ReadBar<int option> list
+
+/// <summary>
+/// A text of pedalling as it was read: bars of steps.
+/// </summary>
+type PedalText = ReadBar<PedalStep> list

@@ -7,3 +7,18 @@ Initialize
 Finalize
 tests/Fandango.Playing.Tests/Serial.fs Behavior
 tests/Fandango.Playing.Tests/Serial.fs Parallelization
+src/Fandango.Host/Desktop.fs Color
+src/Fandango.Host/Page.fs Color
+src/Fandango.Host/Page.fs Center
+src/Fandango.Host/Page.fs center
+src/Fandango.Host/Desktop.fs Center
+src/Fandango.Host/Desktop.fs Initialization
+src/Fandango.Host/Desktop.fs Minimize
+src/Fandango.Host/Desktop.fs Maximize
+src/Fandango.Host/Desktop.fs initialize
+src/Fandango.Host/Desktop.fs initialized
+src/Fandango.Host/Completion.fs initialize
+src/Fandango.Host/Names.fs Tokenization
+src/Fandango.Host/Desktop.fs Localization
+tests/Fandango.Host.Tests/WindowTests.fs Color
+src/Fandango.Host/TextDesk.fs Color

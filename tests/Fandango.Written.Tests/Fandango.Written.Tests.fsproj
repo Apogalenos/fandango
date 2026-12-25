@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fandango.Written/Fandango.Written.fsproj" />
+    <ProjectReference Include="../../src/Fandango.Lowering/Fandango.Lowering.fsproj" />
     <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
   </ItemGroup>
   <ItemGroup>
@@ -14,6 +15,7 @@
     <Compile Include="PartVerbsTests.fs" />
     <Compile Include="SectionsTests.fs" />
     <Compile Include="GrooveTests.fs" />
+    <Compile Include="MannerTests.fs" />
     <Compile Include="OrderTests.fs" />
     <Compile Include="FigureTests.fs" />
     <Compile Include="OverTests.fs" />

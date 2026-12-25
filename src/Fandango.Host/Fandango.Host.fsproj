@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;IncludeAllContentForSelfExtract">
+  <Import Project="Farfbuzz.props" />
+  <Import Project="../../songs/Songs.targets" />
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../../assets/logo/fandango.ico</ApplicationIcon>
+    <IsPackable>false</IsPackable>
+    <Description>The window that hosts the session: the script, the parts moving beside it, the room and what there is to say. Play sounds the script. It is not the library.</Description>
+    <UsesFonia>true</UsesFonia>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishTrimmed>false</PublishTrimmed>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile Condition="'$(PublishSingleFile)' == 'true' and '$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fandango.Lowering/Fandango.Lowering.fsproj" />
+    <ProjectReference Include="../Fandango.Playing/Fandango.Playing.fsproj" />
+    <ProjectReference Include="../Fandango.Scene/Fandango.Scene.fsproj" />
+    <ProjectReference Include="../Fandango.Stage/Fandango.Stage.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="AvaloniaEdit.TextMate" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.FuncUI" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Model.Avalonia" />
+    <PackageReference Include="FSharp.Compiler.Service" />
+    <PackageReference Include="XenoAtom.Terminal.UI" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="../../assets/logo/fandango-128.png">
+      <Link>Assets/fandango-128.png</Link>
+    </AvaloniaResource>
+    <AvaloniaResource Include="../../assets/logo/fonia-128.png">
+      <Link>Assets/fonia-128.png</Link>
+    </AvaloniaResource>
+    <AvaloniaResource Include="../../assets/fonts/D2CodingLigatureNerdFontMono-Regular.ttf">
+      <Link>Assets/D2CodingLigatureNerdFontMono-Regular.ttf</Link>
+    </AvaloniaResource>
+    <AvaloniaResource Include="../../assets/fonts/D2Coding-OFL.txt">
+      <Link>Assets/D2Coding-OFL.txt</Link>
+    </AvaloniaResource>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Submit.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/MagnetWeather.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/SevenLanternsDown.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/CopperOrchard.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/SaltArithmetic.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAcid.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleArpeggio.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAnthem.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/LittleDancefloor.fs" />
+    <Compile Include="Hearing.fs" />
+    <Compile Include="Shown.fs" />
+    <Compile Include="Completion.fs" />
+    <Compile Include="Names.fs" />
+    <Compile Include="Menu.fs" />
+    <Compile Include="Memory.fs" />
+    <Compile Include="Machine.fs" />
+    <Compile Include="Compiler.fs" />
+    <Compile Include="Player.fs" />
+    <Compile Include="Shelf.fs" />
+    <Compile Include="Loudspeakers.fs" />
+    <Compile Include="Follow.fs" />
+    <Compile Include="Studio.fs" />
+    <Compile Include="Page.fs" />
+    <Compile Include="Desktop.fs" />
+    <Compile Include="TextDesk.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PrivateSongs)' == 'true'">
+    <PrivateSong Include="../../songs/private/*.fandango;../../songs/private/*.fsx" />
+    <Content Include="@(PrivateSong)" Link="songs/private/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrivateSongsAreThere" BeforeTargets="BeforeBuild;PrepareForPublish" Condition="'$(PrivateSongs)' == 'true' and '@(PrivateSong)' == ''">
+    <Error Text="Private songs were asked for, and songs/private holds none." />
+  </Target>
+</Project>

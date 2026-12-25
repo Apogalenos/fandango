@@ -4,4 +4,5 @@ Fandango.Kernel
 Fandango.Written
 Fandango.Lowering
 Fandango.Reading
+Fandango.Scene
 Fandango.Session

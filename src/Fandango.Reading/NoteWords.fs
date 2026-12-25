@@ -159,6 +159,58 @@ module internal NoteWord =
         | _ -> Error(unknownStart (Lexing.textOf all) first)
 
     /// <summary>
+    /// The letters of a word cut at each plus sign.
+    /// </summary>
+    /// <param name="characters">The letters.</param>
+    /// <returns>The pieces, one more than there are plus signs.</returns>
+    let private pieces characters =
+        List.foldBack
+            (fun character found ->
+                match character, found with
+                | '+', _ -> [] :: found
+                | _, piece :: others -> (character :: piece) :: others
+                | _, [] -> [ [ character ] ])
+            characters
+            [ [] ]
+
+    /// <summary>
+    /// One note of a chord read from its piece of the word.
+    /// </summary>
+    /// <param name="piece">The letters of the piece.</param>
+    /// <returns>The note with its marks, or what is wrong and the spellings to try for the piece.</returns>
+    let private noteOf piece =
+        match piece with
+        | [] -> Error(NoteMissing, [])
+        | first :: more ->
+            match readRaw first more with
+            | Ok(Sounds sounding) -> Ok sounding
+            | Ok Silent
+            | Ok(Stacked _) -> Error(NoteMissing, [])
+            | Error found -> Error found
+
+    /// <summary>
+    /// A word read as a note, a silence, or a chord of notes joined by plus signs.
+    /// </summary>
+    /// <param name="first">The first letter.</param>
+    /// <param name="more">The other letters.</param>
+    /// <returns>Its meaning, or the first thing wrong and the spellings to try.</returns>
+    let private readChord first more =
+        match pieces (first :: more) with
+        | []
+        | [ _ ] -> readRaw first more
+        | several ->
+            let read = several |> List.map noteOf
+
+            match read |> List.indexed |> List.tryPick (fun (index, found) -> match found with Ok _ -> None | Error wrong -> Some(index, wrong)) with
+            | None -> Ok(Stacked(read |> List.choose Result.toOption))
+            | Some(index, (kind, spellings)) ->
+                let around spelling =
+                    several |> List.map Lexing.textOf |> List.updateAt index spelling |> String.concat "+"
+
+                let without = several |> List.filter (noteOf >> Result.isOk) |> List.map Lexing.textOf |> String.concat "+"
+                Error(kind, (spellings |> List.map around) @ [ without ])
+
+    /// <summary>
     /// Reads one token of a text of notes.
     /// </summary>
     /// <param name="first">The first character of the token.</param>
@@ -167,4 +219,4 @@ module internal NoteWord =
     /// <remarks>
     /// The nearest spelling is the first candidate, in the order given, that this same reader reads without a fault.
     /// </remarks>
-    let read first more = Reading.withNearest readRaw first more
+    let read first more = Reading.withNearest readChord first more

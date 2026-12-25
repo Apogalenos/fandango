@@ -111,7 +111,8 @@ let private hitAt beat nudge =
       Part = span
       Identity = { Path = []; Within = Rational.zero }
       Nudge = whole nudge
-      Steerings = [] }
+      Steerings = []
+      Manners = [] }
 
 [<Fact>]
 /// <summary>

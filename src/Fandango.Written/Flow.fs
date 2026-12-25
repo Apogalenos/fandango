@@ -13,6 +13,8 @@ type FlowRefusal =
     | DoesNotRise of from: float * until: float
     | DoesNotFall of from: float * until: float
     | ValueNotUsable of verb: string * given: float
+    | PlaceNotUsable of verb: string
+    | NoPlaces of verb: string
 
 /// <summary>
 /// One leg of a movement: a value kept, or a straight move from one value to another over a number of bars.

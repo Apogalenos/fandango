@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks the bars a song is cut into, the numbers they are given, when each is sent, and a change while the music plays.</Description>
+    <IsPackable>false</IsPackable>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Stage/Fandango.Stage.fsproj" />
+    <ProjectReference Include="../Fandango.Oracle/Fandango.Oracle.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="TrackTests.fs" />
+    <Compile Include="ConductorTests.fs" />
+    <Compile Include="BridgeTests.fs" />
+    <Compile Include="VoicesTests.fs" />
+    <Compile Include="StageTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

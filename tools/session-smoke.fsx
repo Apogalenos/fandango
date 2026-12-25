@@ -1,4 +1,4 @@
-#r "nuget: Fonia, 1.0.0-alpha.1"
+#r "nuget: Fonia, 1.0.0-beta.3"
 
 open System
 open Fonia.Engine

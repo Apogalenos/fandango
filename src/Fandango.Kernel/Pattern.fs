@@ -24,6 +24,7 @@ type Pattern<'a> =
     | Excerpt of Rational * Length * Pattern<'a>
     | Chosen of Choice<'a> * Pattern<'a>
     | Steered of (Rational * Act) list * Pattern<'a>
+    | Mannered of Manner * Pattern<'a>
 
 /// <summary>
 /// What a leaf makes while a pattern is asked: a sound together with the value that came before it in its round, or a silence that the choices of chance may fill.
@@ -172,7 +173,8 @@ module Pattern =
         | Slipped(step, every, inner) -> slippedReach step every (extent inner)
         | Excerpt(_, length, _) -> Finite length
         | Chosen(_, inner)
-        | Steered(_, inner) -> extent inner
+        | Steered(_, inner)
+        | Mannered(_, inner) -> extent inner
 
     /// <summary>
     /// The parts of a pattern that is put in order after others: its own parts when it is itself in order, none when it is empty.
@@ -195,7 +197,8 @@ module Pattern =
         | Slipped _
         | Excerpt _
         | Chosen _
-        | Steered _ -> [ pattern ]
+        | Steered _
+        | Mannered _ -> [ pattern ]
 
     /// <summary>
     /// The parts of a pattern that is put together with others: its own parts when it is itself together, none when it is empty.
@@ -218,7 +221,8 @@ module Pattern =
         | Slipped _
         | Excerpt _
         | Chosen _
-        | Steered _ -> [ pattern ]
+        | Steered _
+        | Mannered _ -> [ pattern ]
 
     /// <summary>
     /// Patterns one after the other, each starting where the one before ends.
@@ -272,7 +276,8 @@ module Pattern =
             | Slipped _
             | Excerpt _
             | Chosen _
-            | Steered _ -> distance, pattern
+            | Steered _
+            | Mannered _ -> distance, pattern
 
         match extent inner, Rational.compare total Rational.zero with
         | Empty, _ -> Ok Nothing
@@ -305,7 +310,8 @@ module Pattern =
             | Slipped _
             | Excerpt _
             | Chosen _
-            | Steered _ -> pattern
+            | Steered _
+            | Mannered _ -> pattern
 
         match extent inner with
         | Empty -> Ok Nothing
@@ -434,7 +440,8 @@ module Pattern =
         | Slipped(_, _, inner)
         | Excerpt(_, _, inner)
         | Chosen(_, inner)
-        | Steered(_, inner) -> leafLengths factor inner
+        | Steered(_, inner)
+        | Mannered(_, inner) -> leafLengths factor inner
 
     /// <summary>
     /// The natural step of a pattern: the greatest length that goes into the length of every rest and value a whole number of times.
@@ -500,7 +507,8 @@ module Pattern =
             | Slipped _
             | Excerpt _
             | Chosen _
-            | Steered _ -> Ok(Chosen(choice, pattern))
+            | Steered _
+            | Mannered _ -> Ok(Chosen(choice, pattern))
 
     /// <summary>
     /// A pattern steered by acts, whose beats are counted from the pattern's own beat nought wherever the pattern is then put.
@@ -518,6 +526,20 @@ module Pattern =
         | _ :: _, Endless -> Steered(acts, pattern)
 
     /// <summary>
+    /// A pattern played in a manner, whose rounds are counted from the pattern's own beat nought wherever the pattern is then put.
+    /// </summary>
+    /// <param name="manner">The manner.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The pattern: the same events, each carrying the manner and the beat it is counted from.</returns>
+    /// <remarks>What moves notes moves the manner with them, a fit stretches it, and a swing takes the strengths along with the notes it delays.</remarks>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.map (Pattern.value 'a' >> Pattern.mannered (Volume 4.0))</code></example>
+    let mannered manner pattern =
+        match extent pattern with
+        | Empty -> Nothing
+        | Finite _
+        | Endless -> Mannered(manner, pattern)
+
+    /// <summary>
     /// The acts that steer endless music as a whole, not those of a finite piece inside it.
     /// </summary>
     /// <param name="pattern">The pattern.</param>
@@ -525,6 +547,7 @@ module Pattern =
     let rec private movements pattern =
         match pattern with
         | Steered(acts, inner) -> acts :: movements inner
+        | Mannered(_, inner) -> movements inner
         | Together children -> children |> List.collect movements
         | Shifted(_, inner)
         | Gated(_, _, inner)
@@ -559,6 +582,7 @@ module Pattern =
         let rec from pattern =
             match extent pattern, pattern with
             | Endless, Steered(acts, inner) -> Steered(started acts, from inner)
+            | Endless, Mannered(manner, inner) -> Mannered(manner, from inner)
             | Endless, Together children -> Together(children |> List.map from)
             | Endless, Shifted(distance, inner) -> Shifted(distance, from inner)
             | Endless, Gated(opens, until, inner) -> Gated(opens, until, from inner)
@@ -571,13 +595,31 @@ module Pattern =
         from pattern
 
     /// <summary>
-    /// A change applied to the finite pattern that an endless pattern repeats, or to the pattern itself when it is finite.
+    /// Whether the rounds of a manner go a whole number of times into the round an endless pattern repeats, so that the manner can be put inside it.
     /// </summary>
-    /// <param name="change">What to do to the finite pattern; it is an argument and is never kept in the tree.</param>
-    /// <param name="pattern">The pattern; the change is carried through gates, shifts, slips and each voice of a stack.</param>
+    /// <param name="manner">The manner.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>True when each round of the pattern has the same manner.</returns>
+    let rec private fitsTheRound manner pattern =
+        match pattern, manner with
+        | Forever inner, (Strengths(round, _) | Pedalling(round, _)) ->
+            match extent inner with
+            | Finite(Length.Duration size) ->
+                let (Rational.Fraction(_, denominator)) = Time.over size round
+                denominator = 1I
+            | Empty
+            | Endless -> false
+        | (Chosen(_, inner) | Steered(_, inner) | Mannered(_, inner)), _ -> fitsTheRound manner inner
+        | _, _ -> false
+
+    /// <summary>
+    /// A change applied to the finite pattern that an endless pattern repeats, with the manners that a test picks put inside the cycle before the change.
+    /// </summary>
+    /// <param name="carries">Whether a manner over a pattern goes inside its cycle.</param>
+    /// <param name="change">What to do to the finite pattern.</param>
+    /// <param name="pattern">The pattern.</param>
     /// <returns>The pattern with the change made, or the fault of the change.</returns>
-    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (fun one -> Pattern.forever (Pattern.value 'a' one)) |> Result.bind (Pattern.withinCycle (Pattern.turned (Time.ofInt 1)))</code></example>
-    let rec withinCycle change pattern =
+    let rec private changedInside carries change pattern =
         match extent pattern with
         | Empty -> Ok Nothing
         | Finite _ -> change pattern
@@ -585,13 +627,15 @@ module Pattern =
             match pattern with
             | Forever inner -> change inner |> Result.bind forever
             | Gated(from, until, inner) ->
-                withinCycle change inner
+                changedInside carries change inner
                 |> Result.map (gated from (until |> Option.map (fun (Length.Duration stop) -> stop)))
-            | Shifted(distance, inner) -> withinCycle change inner |> Result.bind (shifted distance)
-            | Slipped(step, Length.Duration every, inner) -> withinCycle change inner |> Result.bind (slipped step every)
-            | Together children -> children |> List.map (withinCycle change) |> allGood |> Result.map together
-            | Chosen(choice, inner) -> withinCycle change inner |> Result.bind (chosen choice)
-            | Steered(acts, inner) -> withinCycle change inner |> Result.map (steered acts)
+            | Shifted(distance, inner) -> changedInside carries change inner |> Result.bind (shifted distance)
+            | Slipped(step, Length.Duration every, inner) -> changedInside carries change inner |> Result.bind (slipped step every)
+            | Together children -> children |> List.map (changedInside carries change) |> allGood |> Result.map together
+            | Chosen(choice, inner) -> changedInside carries change inner |> Result.bind (chosen choice)
+            | Steered(acts, inner) -> changedInside carries change inner |> Result.map (steered acts)
+            | Mannered(manner, inner) when carries manner inner -> changedInside carries (mannered manner >> change) inner
+            | Mannered(manner, inner) -> changedInside carries change inner |> Result.map (mannered manner)
             | Nothing
             | Rest _
             | Value _
@@ -600,6 +644,97 @@ module Pattern =
             | Repeated _
             | Turned _
             | Excerpt _ -> Error NoCycleHere
+
+    /// <summary>
+    /// A change applied to the finite pattern that an endless pattern repeats, or to the pattern itself when it is finite.
+    /// </summary>
+    /// <param name="change">What to do to the finite pattern; it is an argument and is never kept in the tree.</param>
+    /// <param name="pattern">The pattern; the change is carried through gates, shifts, slips and each voice of a stack.</param>
+    /// <returns>The pattern with the change made, or the fault of the change.</returns>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (fun one -> Pattern.forever (Pattern.value 'a' one)) |> Result.bind (Pattern.withinCycle (Pattern.turned (Time.ofInt 1)))</code></example>
+    let withinCycle change pattern = changedInside (fun _ _ -> false) change pattern
+
+    /// <summary>
+    /// A change of the order or the place of what a cycle holds, made as withinCycle makes it, with the strengths and the pedal written over the cycle carried along with its notes.
+    /// </summary>
+    /// <param name="change">What to do to the finite pattern.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The pattern with the change made, or the fault of the change.</returns>
+    /// <remarks>A manner whose rounds do not go into the cycle a whole number of times stays where it is in time.</remarks>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (fun one -> Pattern.forever (Pattern.value 'a' one)) |> Result.bind (Pattern.rearranged (Pattern.turned (Time.ofInt 1)))</code></example>
+    let rearranged change pattern = changedInside fitsTheRound change pattern
+
+    /// <summary>
+    /// The beats a pattern takes to be heard through once: its own length when it ends, otherwise the end of its first round.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The beats; of voices together the longest, of a pattern that enters late a whole round after it enters.</returns>
+    let rec private throughOnce pattern =
+        match extent pattern, pattern with
+        | Finite(Length.Duration beats), _ -> beats
+        | Empty, _ -> Rational.zero
+        | Endless, Gated(from, _, inner) -> Time.plus from (throughOnce inner)
+        | Endless, InOrder children -> children |> List.map throughOnce |> List.fold Time.plus Rational.zero
+        | Endless, Together children -> children |> List.map throughOnce |> List.fold Time.later Rational.zero
+        | Endless, Forever inner
+        | Endless, Shifted(_, inner)
+        | Endless, Turned(_, inner)
+        | Endless, Slipped(_, _, inner)
+        | Endless, Chosen(_, inner)
+        | Endless, Steered(_, inner)
+        | Endless, Mannered(_, inner)
+        | Endless, Repeated(_, inner)
+        | Endless, Fitted(_, inner)
+        | Endless, Excerpt(_, _, inner) -> throughOnce inner
+        | Endless, Nothing
+        | Endless, Rest _
+        | Endless, Value _ -> Rational.zero
+
+    /// <summary>
+    /// A pattern that ends: an endless one is heard through once and stops, any other stays as it is.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The pattern; what still sounds at the end of the round is cut there.</returns>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (fun one -> Pattern.forever (Pattern.value 'a' one)) |> Result.map Pattern.once</code></example>
+    let once pattern =
+        match extent pattern with
+        | Empty
+        | Finite _ -> pattern
+        | Endless -> gated Rational.zero (Some(throughOnce pattern)) pattern
+
+    /// <summary>
+    /// One of the finite voices that a pattern stacks, with everything done to the stack done to it alone.
+    /// </summary>
+    /// <param name="number">The voice, counted from one.</param>
+    /// <param name="pattern">The pattern; the voice is looked for inside moves, repeats, choices and movements, and in each pattern of an order.</param>
+    /// <returns>The voice, or the fault when a stack does not reach that far, when a voice has no end, or when nothing is stacked.</returns>
+    /// <remarks>Chance chooses anew: what it chose in the stack was chosen for the place the voice had there.</remarks>
+    /// <example><code>Time.ofInt 1 |> Length.make |> Result.bind (fun one -> Pattern.together [ Pattern.value 'a' one; Pattern.value 'b' one ] |> Pattern.voice 2)</code></example>
+    let rec voice number pattern =
+        match pattern with
+        | Together children ->
+            match children |> List.tryItem (number - 1) |> Option.map (fun child -> child, extent child) with
+            | Some(child, Finite _) -> Ok child
+            | Some(_, Endless)
+            | Some(_, Empty)
+            | None -> Error(NoVoiceThere number)
+        | InOrder children -> children |> List.map (voice number) |> allGood |> Result.map inOrder
+        | Fitted(length, inner) -> voice number inner |> Result.bind (fitted length)
+        | Shifted(distance, inner) -> voice number inner |> Result.bind (shifted distance)
+        | Repeated(count, inner) -> voice number inner |> Result.bind (repeated count)
+        | Forever inner -> voice number inner |> Result.bind forever
+        | Turned(distance, inner) -> voice number inner |> Result.bind (turned distance)
+        | Gated(from, until, inner) ->
+            voice number inner
+            |> Result.map (gated from (until |> Option.map (fun (Length.Duration stop) -> stop)))
+        | Slipped(step, Length.Duration every, inner) -> voice number inner |> Result.bind (slipped step every)
+        | Excerpt(from, length, inner) -> voice number inner |> Result.bind (excerpt from length)
+        | Chosen(choice, inner) -> voice number inner |> Result.bind (chosen choice)
+        | Steered(acts, inner) -> voice number inner |> Result.map (steered acts)
+        | Mannered(manner, inner) -> voice number inner |> Result.map (mannered manner)
+        | Nothing
+        | Rest _
+        | Value _ -> Error(NoVoiceThere number)
 
     /// <summary>
     /// The values of the leaves of a pattern in the order of the data, which is the order a mutation reads for the note before another.
@@ -622,7 +757,8 @@ module Pattern =
         | Slipped(_, _, inner)
         | Excerpt(_, _, inner)
         | Chosen(_, inner)
-        | Steered(_, inner) -> valueLeaves inner
+        | Steered(_, inner)
+        | Mannered(_, inner) -> valueLeaves inner
 
     /// <summary>
     /// The value that comes before a leaf in its round, taking the last when the leaf is the first; its own value when there is no round to look in.
@@ -661,13 +797,15 @@ module Pattern =
         Chance.unit context.Seed event.Identity purpose < share * 100
 
     /// <summary>
-    /// An event whose steerings have their beat of origin changed.
+    /// An event whose steerings and manners have their beat of origin changed.
     /// </summary>
     /// <param name="change">The change of a beat.</param>
     /// <param name="event">The event.</param>
-    /// <returns>The event, the same but for the origins of what steers it.</returns>
+    /// <returns>The event, the same but for the origins of what steers it and how it is played.</returns>
     let private withOrigins change event =
-        { event with Steerings = event.Steerings |> List.map (fun steering -> { steering with Origin = change steering.Origin }) }
+        { event with
+            Steerings = event.Steerings |> List.map (fun steering -> { steering with Steering.Origin = change steering.Origin })
+            Manners = event.Manners |> List.map (fun placed -> { placed with PlacedManner.Origin = change placed.Origin }) }
 
     /// <summary>
     /// An event with what steers it alone moved later by a distance, and what steers it together with others left where it is.
@@ -681,8 +819,58 @@ module Pattern =
                 event.Steerings
                 |> List.map (fun steering ->
                     match steering.Keeping with
-                    | ToItsNote -> { steering with Origin = Time.plus distance steering.Origin }
+                    | ToItsNote -> { steering with Steering.Origin = Time.plus distance steering.Origin }
                     | ToTheTime -> steering) }
+
+    /// <summary>
+    /// A manner stretched by a factor.
+    /// </summary>
+    /// <param name="factor">The factor, above nought.</param>
+    /// <param name="manner">The manner.</param>
+    /// <returns>The manner with every beat of its round multiplied.</returns>
+    let private stretchedManner factor manner =
+        let longer (Length.Duration round) made =
+            Time.times factor round |> Length.make |> Result.map made |> Result.defaultValue manner
+
+        match manner with
+        | Strengths(round, shares) -> longer round (fun round -> Strengths(round, shares |> List.map (fun (at, share) -> Time.times factor at, share)))
+        | Pedalling(round, stretches) ->
+            longer round (fun round ->
+                Pedalling(round, stretches |> List.map (fun stretch -> { stretch with Down = Time.times factor stretch.Down; Up = Time.times factor stretch.Up })))
+        | Volume _ -> manner
+        | Placement(Along voyage) -> Placement(Along(Voyage.stretched factor voyage))
+        | Placement(EachAlong voyage) -> Placement(EachAlong(Voyage.stretched factor voyage))
+        | Placement(InTurn _) -> manner
+        | Gliding beats -> Gliding(Time.times factor beats)
+
+    /// <summary>
+    /// An event with the manners a test picks moved later by a distance.
+    /// </summary>
+    /// <param name="picked">The test.</param>
+    /// <param name="distance">The distance, negative to move earlier.</param>
+    /// <param name="event">The event.</param>
+    /// <returns>The event, the same but for the origins of those manners.</returns>
+    let private accompanied picked distance event =
+        { event with
+            Manners =
+                event.Manners
+                |> List.map (fun placed ->
+                    match picked placed.Manner with
+                    | true -> { placed with PlacedManner.Origin = Time.plus distance placed.Origin }
+                    | false -> placed) }
+
+    /// <summary>
+    /// Whether a manner belongs to each note and not to a stretch of time.
+    /// </summary>
+    /// <param name="manner">The manner.</param>
+    /// <returns>True for strengths.</returns>
+    let private ofEachNote manner =
+        match manner with
+        | Strengths _ -> true
+        | Pedalling _
+        | Volume _
+        | Placement _
+        | Gliding _ -> false
 
     /// <summary>
     /// An event let go later in time by a distance, while what steers it stays where it is.
@@ -713,7 +901,8 @@ module Pattern =
     let private scaled factor event =
         { event with
             Whole = Span.scale factor event.Whole
-            Part = Span.scale factor event.Part }
+            Part = Span.scale factor event.Part
+            Manners = event.Manners |> List.map (fun placed -> { placed with Manner = stretchedManner factor placed.Manner }) }
         |> withOrigins (Time.times factor)
 
     /// <summary>
@@ -734,7 +923,8 @@ module Pattern =
               Part = part
               Identity = { Path = List.rev context.Steps; Within = context.Base }
               Nudge = Rational.zero
-              Steerings = [] })
+              Steerings = []
+              Manners = [] })
         |> Option.toList
 
     /// <summary>
@@ -875,7 +1065,7 @@ module Pattern =
                 Span.within origin edge inside
                 |> Option.map (fun piece ->
                     ask context (Span.shift (Time.negate offset) piece) inner
-                    |> List.map (delayed offset >> followed offset)
+                    |> List.map (delayed offset >> followed offset >> accompanied (fun _ -> true) offset)
                     |> List.choose (fun event -> Span.within origin edge event.Whole |> Option.map (fun whole -> { event with Whole = whole })))
                 |> Option.defaultValue []))
         |> Option.defaultValue []
@@ -906,7 +1096,7 @@ module Pattern =
             let within = event.Identity.Within
 
             Span.between (Time.plus start (later within)) (Time.plus stop (later (Time.plus within (Time.minus stop start))))
-            |> Option.bind (fun whole -> Span.intersect whole window |> Option.map (fun part -> { event with Whole = whole; Part = part } |> followed (later within))))
+            |> Option.bind (fun whole -> Span.intersect whole window |> Option.map (fun part -> { event with Whole = whole; Part = part } |> followed (later within) |> accompanied ofEachNote (later within))))
 
     /// <summary>
     /// What a pattern with ghosts holds inside a window: each silent step gets, by chance, an event of the ghost value, with the slot as its whole.
@@ -943,7 +1133,8 @@ module Pattern =
                               Part = part
                               Identity = identity
                               Nudge = event.Nudge
-                              Steerings = event.Steerings }))
+                              Steerings = event.Steerings
+                              Manners = event.Manners }))
                     |> Option.filter (selected context GhostSlot share)))
 
     /// <summary>
@@ -1095,10 +1286,14 @@ module Pattern =
                 | Slipped _
                 | Excerpt _
                 | Chosen _
-                | Steered _ -> ToTheTime
+                | Steered _
+                | Mannered _ -> ToTheTime
 
             ask context window inner
             |> List.map (fun event -> { event with Steerings = event.Steerings @ [ { Origin = Rational.zero; Acts = acts; Keeping = keeping } ] })
+        | Mannered(manner, inner) ->
+            ask context window inner
+            |> List.map (fun event -> { event with Manners = event.Manners @ [ { Origin = Rational.zero; Manner = manner } ] })
 
     /// <summary>
     /// Whether one event comes before another in the canonical order: by the start of the whole, then by path, then by the start inside the round, then by the end of the whole, then by the part.
@@ -1127,7 +1322,7 @@ module Pattern =
     /// <returns>The event with the sound as its value, or none for a silence.</returns>
     let private sounding event =
         match event.Value with
-        | Sounding(value, _) -> Some { Value = value; Whole = event.Whole; Part = event.Part; Identity = event.Identity; Nudge = event.Nudge; Steerings = event.Steerings }
+        | Sounding(value, _) -> Some { Value = value; Whole = event.Whole; Part = event.Part; Identity = event.Identity; Nudge = event.Nudge; Steerings = event.Steerings; Manners = event.Manners }
         | Silent -> None
 
     /// <summary>
@@ -1172,7 +1367,7 @@ module Pattern =
     /// <example><code>Pattern.merged []</code></example>
     let merged events =
         events
-        |> List.groupBy (fun event -> event.Whole, event.Identity, event.Value, event.Nudge, event.Steerings)
+        |> List.groupBy (fun event -> event.Whole, event.Identity, event.Value, event.Nudge, event.Steerings, event.Manners)
         |> List.collect (fun (_, fragments) ->
             fragments
             |> List.sortWith (fun first second ->

@@ -309,3 +309,179 @@ let ``for any finite pattern, a turn by its whole length changes nothing`` () =
         | Endless -> true
 
     Check.QuickThrowOnFailure(Prop.forAll (Arb.fromGen (finiteRecipes 3)) holds)
+
+[<Fact>]
+/// <summary>
+/// Heard through once, an order that ends in endless music is what comes before it and one round of it; music that ends is left as it is.
+/// </summary>
+let ``once hears what comes before endless music and one round of it`` () =
+    let endless = note 'b' 2 1 |> Pattern.forever |> good
+    let ordered = Pattern.inOrder [ note 'a' 3 1; endless ] |> Pattern.once
+    agree (Finite(Length.make (whole 5) |> good), Pattern.extent ordered)
+    agree ([ 'a'; 'b' ], asked (wholeSpan 0 20) ordered |> List.map _.Value)
+    agree (note 'a' 3 1, note 'a' 3 1 |> Pattern.once)
+
+/// <summary>
+/// A spot, rounded to thousandths so that a sine that is nearly nought is nought.
+/// </summary>
+/// <param name="spot">The spot.</param>
+/// <returns>How far to the right, in front and above.</returns>
+let private rounded spot =
+    let near value = System.Math.Round(value * 1000.0) / 1000.0 + 0.0
+    near spot.Right, near spot.Front, near spot.Above
+
+/// <summary>
+/// A spot from its three distances.
+/// </summary>
+/// <param name="right">How far to the right.</param>
+/// <param name="front">How far in front.</param>
+/// <param name="above">How far above.</param>
+/// <returns>The spot.</returns>
+let private spot right front above = { Right = right; Front = front; Above = above }
+
+/// <summary>
+/// The circle a part goes round, a round in some beats.
+/// </summary>
+/// <param name="beats">The beats of a round.</param>
+/// <returns>The way.</returns>
+let private circling beats =
+    Repeating(Turning(spot 0.0 -0.25 0.0, spot 0.0 1.0 0.0, whole beats))
+
+[<Fact>]
+/// <summary>
+/// A circle of eight beats is in front at its start, to the right after two, behind after four, to the left after six, and in front again after eight and after eighty.
+/// </summary>
+let ``a circle goes from the front to the right, behind and to the left`` () =
+    let places = [ 0.0; 2.0; 4.0; 6.0; 8.0; 80.0 ] |> List.map (fun gone -> circling 8 |> Voyage.at gone |> rounded)
+
+    agree (
+        [ 0.0, 1.0, 0.0; 1.25, -0.25, 0.0; 0.0, -1.5, 0.0; -1.25, -0.25, 0.0; 0.0, 1.0, 0.0; 0.0, 1.0, 0.0 ],
+        places
+    )
+
+[<Fact>]
+/// <summary>
+/// A crossing waits at its start before it begins, is half-way at half its time and stays at its end.
+/// </summary>
+let ``a crossing goes in a straight line and stays where it ends`` () =
+    let start, finish = { Right = 0.0; Front = 5.0; Above = 0.0 }, { Right = -1.0; Front = 1.0; Above = 0.5 }
+    let places = [ -3.0; 0.0; 8.0; 16.0; 99.0 ] |> List.map (fun gone -> Crossing(start, finish, whole 16) |> Voyage.at gone |> rounded)
+    agree ([ 0.0, 5.0, 0.0; 0.0, 5.0, 0.0; -0.5, 3.0, 0.25; -1.0, 1.0, 0.5; -1.0, 1.0, 0.5 ], places)
+
+[<Fact>]
+/// <summary>
+/// A way made twice as slow is at the same spot at twice the time, and a place stays itself.
+/// </summary>
+let ``a stretched way takes longer over the same spots`` () =
+    let circle = circling 8
+    agree (circle |> Voyage.at 3.0 |> rounded, circle |> Voyage.stretched (whole 2) |> Voyage.at 6.0 |> rounded)
+    let still = Staying { Right = -1.0; Front = 0.0; Above = 0.0 }
+    agree (still, still |> Voyage.stretched (whole 2))
+
+let private left = spot -1.0 0.0 0.0
+
+let private right = spot 1.0 0.0 0.0
+
+[<Fact>]
+/// <summary>
+/// From left to right a sound passes in front, from right to left too, and from front to back it passes on the right: never nearer than a metre. A way that stays outside that metre is straight.
+/// </summary>
+let ``a way that would go through the listener goes round`` () =
+    let front, back = spot 0.0 1.0 0.0, spot 0.0 -1.0 0.0
+    let halfway first second = (first, second) ||> Spot.between 0.5 |> rounded
+    agree ([ 0.0, 1.0, 0.0; 0.0, 1.0, 0.0; 1.0, 0.0, 0.0; 1.0, 0.0, 0.0 ], [ halfway left right; halfway right left; halfway front back; halfway back front ])
+    agree ((0.0, 3.0, 1.0), halfway (spot -2.0 3.0 0.0) (spot 2.0 3.0 2.0))
+
+    let nearest first second =
+        [ 0..100 ]
+        |> List.map (fun step -> (first, second) ||> Spot.between (float step / 100.0))
+        |> List.map (fun spot -> sqrt (spot.Right * spot.Right + spot.Front * spot.Front))
+        |> List.min
+
+    [ left, right; right, front; back, left; spot -3.0 0.2 0.0, spot 4.0 -0.1 0.0 ]
+    |> List.iter (fun (first, second) -> Assert.True(nearest first second > 0.999, $"{first} {second}"))
+
+[<Fact>]
+/// <summary>
+/// Every feel starts and ends where the way does. In the middle a smooth way is half-way, one that speeds up is behind and one that slows down is ahead; one that bounces goes past its end first.
+/// </summary>
+let ``a feel changes when the spots are reached and not which`` () =
+    let far, near = spot 0.0 5.0 0.0, spot 0.0 1.0 0.0
+    let front feel gone = (Felt(feel, Crossing(far, near, whole 8)) |> Voyage.at gone |> rounded) |> fun (_, front, _) -> front
+    let feels = [ Smooth; SpeedingUp; SlowingDown; Bouncing ]
+    agree ([ 5.0; 5.0; 5.0; 5.0 ], feels |> List.map (fun feel -> front feel 0.0))
+    agree ([ 1.0; 1.0; 1.0; 1.0 ], feels |> List.map (fun feel -> front feel 8.0))
+    agree ([ 3.0; 4.0; 2.0 ], [ Smooth; SpeedingUp; SlowingDown ] |> List.map (fun feel -> front feel 4.0))
+    Assert.True(front Bouncing 3.0 < 1.0)
+
+[<Fact>]
+/// <summary>
+/// Ways follow one another, go backwards and begin again. One that begins again goes on for ever, the others stay at their end.
+/// </summary>
+let ``ways follow one another, go backwards and begin again`` () =
+    let far, near = spot 0.0 5.0 0.0, spot 0.0 1.0 0.0
+    let both = Following(Crossing(far, near, whole 4), Crossing(near, spot 0.0 3.0 0.0, whole 2))
+    let front voyage gone = voyage |> Voyage.at gone |> rounded |> fun (_, front, _) -> front
+    agree (6.0, Voyage.lasting both)
+    agree ([ 5.0; 3.0; 1.0; 2.0; 3.0; 3.0 ], [ 0.0; 2.0; 4.0; 5.0; 6.0; 60.0 ] |> List.map (front both))
+    agree ([ 3.0; 2.0; 1.0; 3.0; 5.0; 5.0 ], [ 0.0; 1.0; 2.0; 4.0; 6.0; 60.0 ] |> List.map (front (Reversed both)))
+    agree ([ 5.0; 3.0; 5.0; 3.0 ], [ 0.0; 2.0; 6.0; 8.0 ] |> List.map (front (Repeating both)))
+
+let private everyKind =
+    let there, here = spot -1.5 2.0 0.25, spot 0.0 1.0 0.0
+    let crossing = Crossing(there, here, whole 16)
+
+    [ Staying there
+      crossing
+      circling 8
+      Following(crossing, Following(Crossing(here, there, whole 1), Staying here))
+      Reversed(Repeating crossing)
+      Felt(Smooth, crossing)
+      Felt(SpeedingUp, crossing)
+      Felt(SlowingDown, Reversed crossing)
+      Repeating(Felt(Bouncing, crossing)) ]
+
+[<Fact>]
+/// <summary>
+/// Whatever a way is, the words it is told in say the same way.
+/// </summary>
+let ``a way is read again from its words`` () =
+    let ways =
+        everyKind
+        |> List.collect (fun voyage ->
+            let way = voyage |> Way.begun 12.5
+            [ way; { way with Arrival = Some { From = left; Since = 16.0; Lasting = 0.5 } } ])
+
+    ways |> List.iter (fun way -> agree (Some way, way |> Way.written |> Way.read))
+
+[<Fact>]
+/// <summary>
+/// With a word lost, doubled or spoilt, the words say another way or nothing, and never throw. With the last word lost they say nothing.
+/// </summary>
+let ``damaged words of a way never throw`` () =
+    everyKind
+    |> List.iter (fun voyage ->
+        let words = voyage |> Way.begun 0.0 |> Way.written
+        agree (None, words |> List.truncate (List.length words - 1) |> Way.read)
+        agree (None, words @ [ "0" ] |> Way.read)
+
+        [ 0 .. List.length words - 1 ]
+        |> List.iter (fun at ->
+            words |> List.removeAt at |> Way.read |> ignore
+            words |> List.insertAt at words[at] |> Way.read |> ignore
+            agree (None, words |> List.updateAt at "?" |> Way.read)))
+
+    agree ([ None; None; None ], [ []; [ "0" ]; [ "0"; "CROSS"; "0"; "0"; "0"; "0"; "0"; "0"; "0" ] ] |> List.map Way.read)
+
+[<Fact>]
+/// <summary>
+/// A glide leaves the old spot, passes in front half-way, arrives, and then the way goes on as if there had been none.
+/// </summary>
+let ``a glide brings a sound from where it was onto its way`` () =
+    let way =
+        { (Staying right |> Way.begun 0.0) with
+            Arrival = Some { From = left; Since = 4.0; Lasting = 2.0 } }
+
+    agree ([ -1.0, 0.0, 0.0; 0.0, 1.0, 0.0; 1.0, 0.0, 0.0; 1.0, 0.0, 0.0 ], [ 4.0; 5.0; 6.0; 40.0 ] |> List.map (fun beat -> way |> Way.at beat |> rounded))
+    agree ((false, true), (Way.still way, Staying right |> Way.begun 0.0 |> Way.still))
+    agree (way |> Way.at 5.5 |> rounded, way |> Way.later 8.0 |> Way.at 13.5 |> rounded)

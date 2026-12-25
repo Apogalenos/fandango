@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../src/Fandango.Host/Farfbuzz.props" />
+  <PropertyGroup>
+    <Description>Checks the desk says what is absent. Avalonia.Headless is referenced for the scene the window draws.</Description>
+    <IsPackable>false</IsPackable>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Host/Fandango.Host.fsproj" />
+    <ProjectReference Include="../../src/Fandango.Scene/Fandango.Scene.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="ShelfTests.fs" />
+    <Compile Include="PageTests.fs" />
+    <Compile Include="HearingTests.fs" />
+    <Compile Include="CompletionTests.fs" />
+    <Compile Include="SubmitTests.fs" />
+    <Compile Include="FollowTests.fs" />
+    <Compile Include="WindowTests.fs" />
+    <Compile Include="MenuTests.fs" />
+    <Compile Include="MemoryTests.fs" />
+    <Compile Include="TextDeskTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

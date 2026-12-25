@@ -1,0 +1,20 @@
+// Fandango 1
+// #r "nuget: Fandango"
+// open Fonia
+// open Fonia.Music
+// open Fandango
+// open Fonia.Patch
+
+let kick =
+    Fonia.Synth.Synth.sineAt (Patch.envelope [ Fonia.Synth.Synth.exponential 0.0 0.1 190.0 -1.9; Fonia.Synth.Synth.straight 0.1 0.32 47.0 45.0 ])
+    |> Sound.lasting 0.32<s>
+    |> Synth.envelope { Envelope.pluck with Decay = 0.3<s> }
+
+let beat = "x :4" |> Hits.on kick |> Part.volume -8.0<dB>
+let hats = ". . x . :4" |> Hits.on Synths.hat |> Part.volume -14.0<dB>
+let bass = ". . a1 . :4 | . . f1 . :4 | . . c2 . :4 | . . g1 . :4" |> Notes.on Synths.tightBass |> Part.volume -7.0<dB>
+let pad = "a3+c4+e4 | f3+a3+c4 | g3+c4+e4 | g3+b3+d4" |> Notes.on Synths.darkPad |> Part.volume -9.0<dB> |> Part.path (Path.round Place.left 16<bar> |> Path.backwards)
+let arp = "a4 e5 c5 a5 :2 | a4 f5 c5 a5 :2 | g4 e5 c5 g5 :2 | g4 d5 b4 g5 :2" |> Notes.on Synths.arpKeys |> Part.volume -6.0<dB> |> Part.placeEach [ Place.left; Place.near; Place.right; Place.behindAbove ] |> Part.glide 0.25<beat>
+let echo = arp |> Part.shift 0.75<beat> |> Part.volume -13.0<dB> |> Part.launch Place.near Place.far 1.0<beat>
+
+let song = [ [ beat; hats; bass; pad; arp; echo ] |> Bars.together 64<bar> ] |> Song.inOrder 136.0<bpm>

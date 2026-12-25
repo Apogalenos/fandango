@@ -30,6 +30,8 @@ let private notesOf stop part =
         match strike with
         | Sounded(_, note) -> note, beat
         | Struck _
+        | Beaten _
+        | Performed _
         | Accented _ -> failwith "a hit among notes")
 
 [<Fact>]

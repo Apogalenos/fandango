@@ -15,9 +15,35 @@ type NoteColumn =
     | Cut
 
 /// <summary>
+/// What plays a channel: a sound made by hand, or an instrument of Fonia's.
+/// </summary>
+type internal Player =
+    | Made of Sound
+    | Ready of Musician
+
+/// <summary>
 /// What the instrument column of a tracker page says.
 /// </summary>
-type Instrument = internal Instrument of Sound
+type TrackerVoice = internal TrackerVoice of Player
+
+/// <summary>
+/// What the instrument column takes: a type with one overload for each kind it can be given.
+/// </summary>
+type Voicing =
+
+    /// <summary>
+    /// A sound made by hand for the instrument column.
+    /// </summary>
+    /// <param name="sound">The sound.</param>
+    /// <returns>What to write in the column.</returns>
+    static member Of(sound: Fonia.Sound) = TrackerVoice(Made sound)
+
+    /// <summary>
+    /// An instrument of Fonia's for the instrument column.
+    /// </summary>
+    /// <param name="instrument">The instrument.</param>
+    /// <returns>What to write in the column.</returns>
+    static member Of(instrument: Fonia.Instrument) = TrackerVoice(Ready { Plays = instrument })
 
 /// <summary>
 /// What the volume column of a tracker page says, from nought to sixty-four, which is the instrument's own.
@@ -37,7 +63,7 @@ type Effect =
 /// <summary>
 /// One cell of a tracker page: note, instrument, volume and effect, each of which may say nothing new.
 /// </summary>
-type Cell = NoteColumn option * Instrument option * Loudness option * Effect option
+type Cell = NoteColumn option * TrackerVoice option * Loudness option * Effect option
 
 /// <summary>
 /// What a channel sounds: a note, or a hit that rings as long as its sound says.
@@ -61,10 +87,14 @@ type private Held =
     {
         /// The row it began at, counted from nought.
         Since: int
-        /// The sound, at its volume.
-        Sound: Sound
+        /// What plays it.
+        Player: Player
+        /// The volume written, when one was.
+        Volume: int option
         /// What it is.
         Sort: Sort
+        /// The note it began on.
+        Began: Note
         /// The note it is on, which a slide changes.
         On: Note
         /// What moves it, each during a row, the latest first.
@@ -85,9 +115,9 @@ type private Ending =
 type private Reading =
     {
         /// The instrument last named.
-        Instrument: Sound option
+        Instrument: Player option
         /// The volume in force.
-        Volume: int
+        Volume: int option
         /// The note that sounds.
         Under: Held option
         /// The notes that are over, each with the row it stopped at and why, the latest first.
@@ -139,9 +169,9 @@ module TrackerPage =
     /// <returns>The channel.</returns>
     let private equipped instrument volume reading =
         match instrument, volume with
-        | Some(Instrument sound), Some(Loudness level) -> { reading with Instrument = Some sound; Volume = level }
-        | Some(Instrument sound), None -> { reading with Instrument = Some sound; Volume = fullVolume }
-        | None, Some(Loudness level) -> { reading with Volume = level }
+        | Some(TrackerVoice player), Some(Loudness level) -> { reading with Instrument = Some player; Volume = Some level }
+        | Some(TrackerVoice player), None -> { reading with Instrument = Some player; Volume = None }
+        | None, Some(Loudness level) -> { reading with Volume = Some level }
         | None, None -> reading
 
     /// <summary>
@@ -204,18 +234,13 @@ module TrackerPage =
 
         match before.Instrument with
         | None -> before |> faulted (InstrumentMissing(at + 1, channel + 1))
-        | Some sound ->
-            let level =
-                match before.Volume = fullVolume with
-                | true -> sound
-                | false -> sound |> Synth.level (float before.Volume / float fullVolume)
-
+        | Some player ->
             let on =
                 match sort with
                 | Pitched note -> note
                 | Percussive -> Strikes.hitPitch
 
-            { before with Under = Some { Since = at; Sound = level; Sort = sort; On = on; Moves = [] } }
+            { before with Under = Some { Since = at; Player = player; Volume = before.Volume; Sort = sort; Began = on; On = on; Moves = [] } }
             |> shaken channel at effect
 
     /// <summary>
@@ -294,6 +319,33 @@ module TrackerPage =
         | _ :: _ -> (Rational.zero, tuned note) :: List.collect during moves |> List.distinct
 
     /// <summary>
+    /// A sound at the volume written for it.
+    /// </summary>
+    /// <param name="volume">The volume, when one was written.</param>
+    /// <param name="sound">The sound.</param>
+    /// <returns>The sound.</returns>
+    let private levelled volume sound =
+        match volume with
+        | Some level when level <> fullVolume -> sound |> Synth.level (float level / float fullVolume)
+        | Some _
+        | None -> sound
+
+    /// <summary>
+    /// A note of an instrument played as strongly as the volume written for it.
+    /// </summary>
+    /// <param name="volume">The volume, when one was written.</param>
+    /// <param name="whole">How long the note lasts.</param>
+    /// <param name="strike">The note.</param>
+    /// <returns>The pattern. Silence, at no volume.</returns>
+    let private touched volume whole strike =
+        match volume with
+        | None -> Pattern.value strike whole
+        | Some 0 -> Pattern.rest whole
+        | Some level ->
+            let share = float (100 * level) / float fullVolume |> round |> int |> max 1
+            Pattern.value strike whole |> Pattern.mannered (Strengths(whole, [ Rational.zero, Some share ]))
+
+    /// <summary>
     /// A note that is over as a pattern as long as the rows it takes.
     /// </summary>
     /// <param name="row">The length of a row.</param>
@@ -305,26 +357,33 @@ module TrackerPage =
         let (Length.Duration beats) = row
         let count = until - held.Since
 
-        let sound =
-            match ending with
-            | Stopped -> stoppingAtOnce held.Sound
-            | Followed
-            | Released -> held.Sound
-
-        let lasting note =
+        let lasting played =
             let moves =
                 held.Moves |> List.rev |> List.map (fun (at, move) -> at - held.Since, move)
 
             Time.toFloat beats
             |> Result.bind (fun lasting ->
                 Length.make (Rational.multiply beats (Time.ofInt count))
-                |> Result.map (fun whole ->
-                    [ Pattern.value (Strike.Sounded(sound, note)) whole |> Pattern.steered (acts beats lasting note moves) ]))
+                |> Result.map (fun whole -> [ played whole |> Pattern.steered (acts beats lasting held.Began moves) ]))
 
-        match held.Sort, ending, held.Moves with
-        | Pitched note, _, _ -> lasting note
-        | Percussive, Followed, [] -> Ok(Pattern.value (Strike.Struck(sound, Normal)) row :: List.replicate (count - 1) (Pattern.rest row))
-        | Percussive, _, _ -> lasting Strikes.hitPitch
+        let once strike =
+            strike :: List.replicate (count - 1) (Pattern.rest row)
+
+        match held.Player, held.Sort, ending, held.Moves with
+        | Ready musician, Pitched note, _, _ -> lasting (touched held.Volume >> (|>) (Strike.Performed(musician, note, Even)))
+        | Ready musician, Percussive, _, [] -> Strike.Beaten(musician, Normal) |> touched held.Volume row |> once |> Ok
+        | Ready musician, Percussive, _, _ -> lasting (touched held.Volume >> (|>) (Strike.Beaten(musician, Normal)))
+        | Made sound, Percussive, Followed, [] -> Pattern.value (Strike.Struck(sound |> levelled held.Volume, Normal)) row |> once |> Ok
+        | Made sound, _, _, _ ->
+            let whole = sound |> levelled held.Volume
+
+            let sound =
+                match ending with
+                | Stopped -> stoppingAtOnce whole
+                | Followed
+                | Released -> whole
+
+            lasting (Pattern.value (Strike.Sounded(sound, held.Began)))
 
     /// <summary>
     /// A channel as a pattern: its notes where they are and silent rows between them.
@@ -366,7 +425,7 @@ module TrackerPage =
                | [] -> [ PageEmpty "Tracker.rows" ]
                | _ :: _ -> [])
 
-        let untouched = { Instrument = None; Volume = fullVolume; Under = None; Over = []; Faults = [] }
+        let untouched = { Instrument = None; Volume = None; Under = None; Over = []; Faults = [] }
 
         let channels =
             page

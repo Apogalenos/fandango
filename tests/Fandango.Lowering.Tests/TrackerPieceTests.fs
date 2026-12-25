@@ -4,6 +4,7 @@ open Xunit
 open Fonia
 open Fonia.Music
 open Fandango
+open Fandango.Kernel
 open Fandango.Tracker
 open Fandango.Oracle
 
@@ -207,3 +208,93 @@ let ``arp after a slide shakes the note it went to`` () =
               [ 0.0<beat>, tuned E3; 1.0<beat>, glide E3 A3 ]
               @ [ for tick, note in List.indexed [ A3; C4; A3; C4; A3; C4; A3 ] -> sixth tick, tuned note ]
           ) ]
+
+/// <summary>
+/// The events of the first beats of a page, each moved by the same nudge, as samples at 120 beats a minute.
+/// </summary>
+/// <param name="milliseconds">The nudge.</param>
+/// <param name="page">The page as a part.</param>
+/// <returns>The samples.</returns>
+let private nudgedBy milliseconds page =
+    match page, Span.make Rational.zero (Time.ofInt 4) with
+    | Part.Playable pattern, Ok window ->
+        Pattern.query (Seed 0UL) window pattern
+        |> List.map (fun event -> { event with Nudge = Time.ofInt milliseconds })
+        |> Lower.events 120.0<bpm>
+        |> Result.map samples
+        |> Result.defaultWith (fun faults -> failwith $"{faults}")
+    | Part.Playable _, Error _
+    | Part.Faulty _, _ -> failwith "the page does not play"
+
+/// <summary>
+/// A nudged note takes its slide, its waver and its arp along: at 120 beats a minute ten milliseconds are a fiftieth of a beat.
+/// </summary>
+[<Fact>]
+let ``what moves one note follows it when it is nudged`` () =
+    let page = [ (___, __, ___, ___); (a_3, le, ___, ar3); (c_4, __, ___, por); (___, __, ___, vib 30.0<cent>) ] |> alone
+
+    let sixth tick = float tick / 6.0 * 1.0<beat>
+
+    let hand =
+        [ 1.0<beat> + 0.02<beat>,
+          Phrase.note lead A3 3.0<beat>
+          |> Phrase.steer (
+              [ for tick, note in List.indexed [ A3; C4; A3; C4; A3; C4; A3 ] -> sixth tick, tuned note ]
+              @ [ 1.0<beat>, glide A3 C4; 2.0<beat>, wavering 30.0<cent>; 3.0<beat>, Steer.unmodulate Port.pitch wobble ]
+          ) ]
+        |> Phrase.at
+        |> Phrase.tempo 120.0<bpm>
+        |> samples
+
+    Assert.Equal(Ok(), Oracle.sameSamples hand (nudgedBy 10 page) |> Result.mapError (fun difference -> $"{difference}"))
+
+/// <summary>
+/// A movement over the whole part stays where it is while the notes and their own effects are nudged under it.
+/// </summary>
+[<Fact>]
+let ``a movement over a page stays while its nudged notes take their effects along`` () =
+    let page = [ (a_2, ba, ___, ___); (___, __, ___, vib 30.0<cent>); (e_2, __, ___, ___); (___, __, ___, ___) ] |> alone
+    let sweep = Flow.rise 400.0<Hz> 2000.0<Hz> 1<bar>
+    let late = 0.02<beat>
+    let climb = Steer.towards Port.cutoff (Fonia.Flow.between 400.0<Hz> 2000.0<Hz> |> Fonia.Flow.lastingBeats 4.0<beat>)
+
+    let hand =
+        [ late,
+          Phrase.note deep A2 2.0<beat>
+          |> Phrase.steer [ 0.0<beat>, tuned A2; 1.0<beat>, wavering 30.0<cent>; 2.0<beat>, Steer.unmodulate Port.pitch wobble ]
+          2.0<beat> + late, Phrase.note deep E2 2.0<beat> ]
+        |> Phrase.at
+        |> Phrase.steer [ 0.0<beat>, climb ]
+        |> Phrase.tempo 120.0<bpm>
+        |> samples
+
+    Assert.Equal(Ok(), Oracle.sameSamples hand (page |> Part.steer Port.cutoff sweep |> nudgedBy 10) |> Result.mapError (fun difference -> $"{difference}"))
+
+/// <summary>
+/// A movement of the pitch over the part replaces the effects of a nudged note, as it does those of a note in its place.
+/// </summary>
+[<Fact>]
+let ``a movement of the pitch overrules the effects of nudged notes`` () =
+    let page effect = [ (a_3, le, ___, ___); (___, __, ___, effect); (___, __, ___, ___); (___, __, ___, ___) ] |> alone
+    let held effect = page effect |> Part.steer Port.pitch (Flow.hold 330.0<Hz>) |> nudgedBy 10
+    Assert.Equal(Ok(), Oracle.sameSamples (held None) (held ar3) |> Result.mapError (fun difference -> $"{difference}"))
+    Assert.True(Oracle.sameSamples (nudgedBy 10 (page None)) (held None) |> Result.isError)
+
+/// <summary>
+/// The order of the approved lines: a page three times and once turned by two steps, one after another, then nothing.
+/// </summary>
+[<Fact>]
+let ``pages put in order equal the hand piece bit for bit`` () =
+    let groove =
+        [ (a_2, ba, ___, ___); (___, __, ___, ___); (___, __, ___, ___); (___, __, ___, ___); (e_2, __, ___, ___); (___, __, ___, ___); (g_2, __, ___, ___); (___, __, ___, ___) ]
+        |> List.map (fun cell -> cell, (___, __, ___, ___))
+        |> Tracker.rows 4<row/beat>
+
+    let order = [ groove; groove; groove |> Part.turn 2<step>; groove ] |> Bars.inOrder
+    let round from = [ from, Phrase.note deep A2 1.0<beat>; from + 1.0<beat>, Phrase.note deep E2 0.5<beat>; from + 1.5<beat>, Phrase.note deep G2 0.5<beat> ]
+    let turned = [ 4.0<beat>, Phrase.note deep G2 0.5<beat>; 4.5<beat>, Phrase.note deep A2 1.0<beat>; 5.5<beat>, Phrase.note deep E2 0.5<beat> ]
+    let hand = round 0.0<beat> @ round 2.0<beat> @ turned @ round 6.0<beat> |> Phrase.at |> Phrase.tempo 120.0<bpm> |> samples
+
+    match [ order ] |> Song.inOrder 120.0<bpm> |> Lowered.song with
+    | Ok phrase -> Assert.Equal(Ok(), Oracle.sameSamples hand (samples phrase) |> Result.mapError (fun difference -> $"{difference}"))
+    | Error faults -> failwith $"{faults}"

@@ -7,4 +7,6 @@ TestResults/
 *.user
 .DS_Store
 docs/songs/*.wav
+songs/*.wav
+songs/private/
 README-preview.html

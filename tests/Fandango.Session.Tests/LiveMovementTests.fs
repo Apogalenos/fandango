@@ -138,6 +138,8 @@ let ``what a session hands on renders to the bits of the hand piece`` () =
             match event.Strike with
             | Sounded(sound, pitch) -> (Time.toFloat event.Beat |> good) * 1.0<beat>, Phrase.note sound pitch 1.0<beat>
             | Accented _
+            | Beaten _
+            | Performed _
             | Struck _ -> failwith "the figure has plain notes only")
         |> Phrase.at
         |> Phrase.steer acts

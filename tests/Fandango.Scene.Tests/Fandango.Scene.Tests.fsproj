@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Checks a scene against a session and a layout worked by hand.</Description>
+    <UsesFonia>true</UsesFonia>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fandango.Reading/Fandango.Reading.fsproj" />
+    <ProjectReference Include="../../src/Fandango.Scene/Fandango.Scene.fsproj" />
+    <ProjectReference Include="../Fandango.Pieces/Fandango.Pieces.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="SceneTests.fs" />
+    <Compile Include="PictureTests.fs" />
+    <Compile Include="OfferTests.fs" />
+    <Compile Include="ForesightTests.fs" />
+    <Compile Include="CellsTests.fs" />
+    <Compile Include="SongFileTests.fs" />
+    <Compile Include="MotionTests.fs" />
+    <Compile Include="BoardTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

@@ -17,3 +17,4 @@ type KernelFault =
     | NoCycleHere
     | StepBelowOne of given: int
     | NudgeBelowZero of given: int
+    | NoVoiceThere of given: int

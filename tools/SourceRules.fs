@@ -444,7 +444,7 @@ let private interfaceBlock = Regex(@"^interface\s+[\w.]+(?:<[\w.<>,' ]+>)?\s+wit
 let private customEquality = Regex(@"\bCustomEquality\b|\bCustomComparison\b")
 
 /// <summary>
-/// Finds the object orientation the rules forbids outside the files listed as exceptions: a class (a type with a
+/// Finds the object orientation the rules forbid outside the files listed as exceptions: a class (a type with a
 /// constructor), inheritance, an override, a default implementation, a member or constructor or value field on a type (an interface implementation inside a struct record is allowed), a
 /// downcast, a type test and custom equality attributes. Members of object expressions, which implement ports, are not found.
 /// </summary>

@@ -43,6 +43,43 @@ type Steering =
     }
 
 /// <summary>
+/// How notes are played, written over a stretch that comes round again: how hard each is played, when the pedal is down, how loud the part is against the others, or where it stands about the listener.
+/// </summary>
+/// <remarks>Every beat is counted from the start of a round. The shares of strength are per cent, and none leaves the notes as they are; each stretch of the pedal says whether it was already down when it is pressed.</remarks>
+type Manner =
+    | Strengths of round: Length * shares: (Rational * int option) list
+    | Pedalling of round: Length * stretches: PedalStretch list
+    | Volume of decibels: float
+    | Placement of Stand
+    | Gliding of beats: Rational
+
+/// <summary>
+/// One stretch for which the sustaining pedal is down.
+/// </summary>
+and PedalStretch =
+    {
+        /// The beat the pedal goes down.
+        Down: Rational
+        /// The beat it comes up.
+        Up: Rational
+        /// Whether it was down until that very beat, so that it has to come up first.
+        Changed: bool
+        /// Whether it goes down again at the very beat it comes up.
+        Again: bool
+    }
+
+/// <summary>
+/// A manner of playing and the beat it is counted from, which moves with the music.
+/// </summary>
+type PlacedManner =
+    {
+        /// The beat its first round begins at.
+        Origin: Rational
+        /// The manner.
+        Manner: Manner
+    }
+
+/// <summary>
 /// Something that happens in a stretch of time. Only an event whose part starts where its whole starts triggers a sound.
 /// </summary>
 type Event<'a> =
@@ -59,6 +96,8 @@ type Event<'a> =
         Nudge: Rational
         /// What steers the event, the innermost first.
         Steerings: Steering list
+        /// How the event is played, the innermost first.
+        Manners: PlacedManner list
     }
 
 /// <summary>

@@ -36,30 +36,13 @@ module Bars =
         | _, Error faults -> Part.failed (own @ faults)
 
     /// <summary>
-    /// The fault of a section that never ends, when there is one at a position counted from one.
+    /// Parts played one after another; a part that repeats for ever is played through once.
     /// </summary>
-    /// <param name="position">The position in the list.</param>
-    /// <param name="part">The part.</param>
-    /// <returns>The fault, or nothing.</returns>
-    let private endlessAt position part =
-        match part with
-        | Part.Faulty _ -> None
-        | Part.Playable pattern ->
-            match Pattern.extent pattern with
-            | Endless -> Some(EndlessInOrder(position + 1))
-            | Empty -> None
-            | Finite _ -> None
-
-    /// <summary>
-    /// Sections played one after another.
-    /// </summary>
-    /// <param name="parts">The sections, each of which must end.</param>
-    /// <returns>The part that is each in turn, or every fault, including a section that never ends.</returns>
-    /// <example><code>[ [ A3; E4 ] |> Notes.on sound |> fun part -> [ part ] |> Bars.together 2&lt;bar&gt; ] |> Bars.inOrder</code></example>
+    /// <param name="parts">The parts or sections.</param>
+    /// <returns>The part that is each in turn, or every fault of every part.</returns>
+    /// <remarks>Once through is one round of the part: the longest round when several play together, and a whole round after it enters when it enters late. What still sounds there is cut off.</remarks>
+    /// <example><code>[ [ A3; E4 ] |> Notes.on sound; [ C4 ] |> Notes.on sound ] |> Bars.inOrder</code></example>
     let inOrder parts =
-        let endless = parts |> List.indexed |> List.choose (fun (position, part) -> endlessAt position part)
-
-        match Part.joined "Bars.inOrder" parts, endless with
-        | Ok patterns, [] -> Part.made (Pattern.inOrder patterns)
-        | Ok _, faults -> Part.failed faults
-        | Error found, faults -> Part.failed (found @ faults)
+        Part.joined "Bars.inOrder" parts
+        |> Result.map (List.map Pattern.once >> Pattern.inOrder)
+        |> Part.ofResult

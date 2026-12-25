@@ -125,7 +125,7 @@ let ``the hats muted give what the mute command gives`` () =
 
 [<Fact>]
 /// <summary>
-/// Muting twice gives the place back (the provisional ruling that mute toggles).
+/// Muting twice gives the place back.
 /// </summary>
 let ``the hats muted twice are let through again`` () =
     let _, replies =

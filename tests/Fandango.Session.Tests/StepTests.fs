@@ -136,7 +136,8 @@ let private hitIn place =
       Length = whole 1
       Sample = 0L
       Gain = 0.0<dB>
-      Steerings = [] }
+      Steerings = []
+      Manners = [] }
 
 [<Fact>]
 /// <summary>

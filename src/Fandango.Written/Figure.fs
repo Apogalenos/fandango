@@ -12,10 +12,10 @@ type internal Voice =
     | Stressed of Note
 
 /// <summary>
-/// One stretch of a figure: a note that takes a slot of the figure and sounds for its reach, which is the slot or longer when the note is held, or a length of silence.
+/// One stretch of a figure: the notes struck together that take a slot of the figure, each sounding for its reach, which is the slot or longer when the note is held, or a length of silence.
 /// </summary>
 type internal Bit =
-    | Heard of Voice * slot: Length * reach: Length
+    | Heard of (Voice * Length) list * slot: Length
     | Pause of Length
 
 /// <summary>
@@ -63,7 +63,7 @@ module internal Figure =
         | [] -> failed [ NoNotes verb ]
         | _ ->
             Length.make (Units.sharing total (List.length notes))
-            |> Result.map (fun step -> notes |> List.map (fun note -> Heard(Plain note, step, step)) |> made)
+            |> Result.map (fun step -> notes |> List.map (fun note -> Heard([ Plain note, step ], step)) |> made)
             |> Result.defaultWith (fun fault -> failed [ Refused(verb, fault) ])
 
     /// <summary>
@@ -123,7 +123,7 @@ module internal Figure =
         |> List.fold
             (fun total bit ->
                 match bit with
-                | Heard(_, Length.Duration length, _)
+                | Heard(_, Length.Duration length)
                 | Pause(Length.Duration length) -> Rational.add total length)
             Rational.zero
 
@@ -148,9 +148,11 @@ module internal Figure =
                 |> List.map (fun bit ->
                     match bit with
                     | Pause length -> scaled length |> Result.map Pause
-                    | Heard(voice, slot, reach) ->
-                        match scaled slot, scaled reach with
-                        | Ok fittedSlot, Ok fittedReach -> Ok(Heard(voice, fittedSlot, fittedReach))
+                    | Heard(voices, slot) ->
+                        let reaches = voices |> List.map (fun (voice, reach) -> scaled reach |> Result.map (fun fitted -> voice, fitted)) |> Texts.collected
+
+                        match scaled slot, reaches with
+                        | Ok fittedSlot, Ok fittedVoices -> Ok(Heard(fittedVoices, fittedSlot))
                         | Error faults, _
                         | _, Error faults -> Error faults)
 
@@ -200,9 +202,7 @@ module internal Figure =
                 |> List.mapi (fun index read ->
                     let start = Rational.add barStart (Rational.multiply (Time.ofInt index) step)
 
-                    match read.Reading with
-                    | Silent -> Texts.lengthOf verb step |> Result.map Pause
-                    | Sounds sounding ->
+                    let voiced sounding =
                         let wanted = Rational.multiply step (Time.ofInt (1 + sounding.Held))
                         let room = Rational.subtract whole start
 
@@ -216,24 +216,34 @@ module internal Figure =
                             | true -> Stressed sounding.Note
                             | false -> Plain sounding.Note
 
-                        match Texts.lengthOf verb step, Texts.lengthOf verb reach with
-                        | Ok slot, Ok lasting -> Ok(Heard(voice, slot, lasting))
+                        Texts.lengthOf verb reach |> Result.map (fun lasting -> voice, lasting)
+
+                    let heard soundings =
+                        match Texts.lengthOf verb step, soundings |> List.map voiced |> Texts.collected with
+                        | Ok slot, Ok voices -> Ok(Heard(voices, slot))
                         | Error found, _
-                        | _, Error found -> Error found))
+                        | _, Error found -> Error found
+
+                    match read.Reading with
+                    | Silent -> Texts.lengthOf verb step |> Result.map Pause
+                    | Sounds sounding -> heard [ sounding ]
+                    | Stacked soundings -> heard soundings))
             |> Texts.collected
             |> Result.map made
             |> Result.defaultWith failed
 
     /// <summary>
-    /// The strike a voice makes on a sound.
+    /// The strike a voice makes on what it is played on.
     /// </summary>
-    /// <param name="sound">The sound.</param>
+    /// <param name="performer">The sound or the instrument.</param>
     /// <param name="voice">The voice.</param>
     /// <returns>The strike.</returns>
-    let private strikeOf sound voice =
-        match voice with
-        | Plain note -> Sounded(sound, note)
-        | Stressed note -> Accented(sound, note)
+    let private strikeOf performer voice =
+        match performer, voice with
+        | OnSound sound, Plain note -> Sounded(sound, note)
+        | OnSound sound, Stressed note -> Accented(sound, note)
+        | OnInstrument musician, Plain note -> Performed(musician, note, Even)
+        | OnInstrument musician, Stressed note -> Performed(musician, note, Firm)
 
     /// <summary>
     /// The silence of a stretch of beats as patterns to put before or after a held note: none when the stretch is nought.
@@ -248,28 +258,28 @@ module internal Figure =
     /// <summary>
     /// A held note as a pattern of its own that lasts as long as the whole figure, so that it may sound over the notes that follow it.
     /// </summary>
-    /// <param name="sound">The sound.</param>
+    /// <param name="performer">The sound or the instrument.</param>
     /// <param name="total">The beats the whole figure lasts.</param>
     /// <param name="start">The beat the note starts at.</param>
     /// <param name="voice">The voice.</param>
     /// <param name="reach">How long it sounds.</param>
     /// <returns>The pattern, or the fault of a length.</returns>
-    let private heldLayer sound total start voice reach =
+    let private heldLayer performer total start voice reach =
         let (Length.Duration span) = reach
         let after = Rational.subtract (Rational.subtract total start) span
 
         match padding start, padding after with
-        | Ok before, Ok behind -> Ok(Pattern.inOrder (before @ [ Pattern.value (strikeOf sound voice) reach ] @ behind))
+        | Ok before, Ok behind -> Ok(Pattern.inOrder (before @ [ Pattern.value (strikeOf performer voice) reach ] @ behind))
         | Error found, _
         | _, Error found -> Error found
 
     /// <summary>
-    /// A figure as an endless part played on a sound: the notes one after another, and a held note, which may sound over the notes after it, in a pattern of its own.
+    /// A figure as an endless part played on a sound or an instrument: the notes one after another, those of a chord together, and a held note, which may sound over the notes after it, in a pattern of its own.
     /// </summary>
-    /// <param name="sound">The sound.</param>
+    /// <param name="performer">The sound or the instrument.</param>
     /// <param name="figure">The figure.</param>
     /// <returns>The part that plays the figure over and over, or the faults of the figure.</returns>
-    let played sound figure =
+    let played performer figure =
         match figure with
         | Faulty faults -> Part.failed faults
         | Playable bits ->
@@ -278,7 +288,7 @@ module internal Figure =
                 |> List.scan
                     (fun at bit ->
                         match bit with
-                        | Heard(_, Length.Duration slot, _)
+                        | Heard(_, Length.Duration slot)
                         | Pause(Length.Duration slot) -> Rational.add at slot)
                     Rational.zero
 
@@ -288,25 +298,23 @@ module internal Figure =
                 bits
                 |> List.map (fun bit ->
                     match bit with
-                    | Heard(voice, slot, reach) when reach = slot -> Pattern.value (strikeOf sound voice) slot
-                    | Heard(_, slot, _)
-                    | Pause slot -> Pattern.rest slot)
+                    | Pause slot -> Pattern.rest slot
+                    | Heard(voices, slot) ->
+                        match voices |> List.filter (fun (_, reach) -> reach = slot) with
+                        | [] -> Pattern.rest slot
+                        | [ voice, _ ] -> Pattern.value (strikeOf performer voice) slot
+                        | several -> several |> List.map (fun (voice, _) -> Pattern.value (strikeOf performer voice) slot) |> Pattern.together)
 
             let held =
                 List.zip (List.truncate (List.length bits) starts) bits
-                |> List.choose (fun (start, bit) ->
+                |> List.collect (fun (start, bit) ->
                     match bit with
-                    | Heard(voice, slot, reach) when reach <> slot -> Some(heldLayer sound total start voice reach)
-                    | Heard _
-                    | Pause _ -> None)
-                |> List.fold
-                    (fun collected layer ->
-                        match collected, layer with
-                        | Ok layers, Ok one -> Ok(layers @ [ one ])
-                        | Error found, Ok _ -> Error found
-                        | Ok _, Error found -> Error found
-                        | Error found, Error more -> Error(found @ more))
-                    (Ok [])
+                    | Heard(voices, slot) ->
+                        voices
+                        |> List.filter (fun (_, reach) -> reach <> slot)
+                        |> List.map (fun (voice, reach) -> heldLayer performer total start voice reach)
+                    | Pause _ -> [])
+                |> Texts.collected
 
             match held with
             | Error faults -> Part.failed faults

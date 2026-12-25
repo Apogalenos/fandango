@@ -141,3 +141,20 @@ module internal Moving =
                     placed earliest steering
                     |> Result.map (fun acts -> phrase |> Phrase.steer (reached phrase acts))))
             (Ok phrase)
+
+    /// <summary>
+    /// A note with what steers it alone put on it, counted from its own start, and what steers it together with others left to be put on them all.
+    /// </summary>
+    /// <param name="start">The beat the note is written at.</param>
+    /// <param name="steerings">What steers it, the innermost first.</param>
+    /// <param name="phrase">The note as a phrase from nought.</param>
+    /// <returns>The steerings left and the phrase, or the fault of a beat too large to be a float.</returns>
+    /// <remarks>A note moved by a nudge takes its own steerings along this way, wherever it is then placed.</remarks>
+    let onItsNote start steerings phrase =
+        let own, shared = steerings |> List.partition (fun steering -> steering.Keeping = ToItsNote)
+
+        match counting steerings |> List.filter (fun steering -> List.contains steering own) with
+        | [] -> Ok(shared, phrase)
+        | heard ->
+            steered (heard |> List.map (fun steering -> { steering with Origin = Rational.subtract steering.Origin start })) [ 0.0<beat>, phrase ]
+            |> Result.map (fun carried -> shared, carried)

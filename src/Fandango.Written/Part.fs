@@ -164,6 +164,217 @@ module Part =
         | Error faults -> part |> guarded (faults |> List.map MovementRefused) Ok
 
     /// <summary>
+    /// The steps of a text that was read, each with the beat it starts at, a bar of music to each bar of the text.
+    /// </summary>
+    /// <param name="bars">The bars read.</param>
+    /// <returns>The beats of the whole text, and each step's beat and meaning in order.</returns>
+    let private stepsOf bars =
+        Time.ofBars (Time.ofInt (List.length bars)),
+        bars
+        |> List.mapi (fun number bar ->
+            let step = Units.share (List.length bar.Steps)
+            let start = Time.ofBars (Time.ofInt number)
+            bar.Steps |> List.mapi (fun index read -> Rational.add start (Rational.multiply (Time.ofInt index) step), read.Reading))
+        |> List.concat
+
+    /// <summary>
+    /// A part played in a manner written as a text.
+    /// </summary>
+    /// <param name="verb">The verb that asked, named in a fault.</param>
+    /// <param name="read">What reading the text gave.</param>
+    /// <param name="make">The manner, from the length of the text and its steps.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or every fault of the text and of the part.</returns>
+    let private written verb read make part =
+        match read with
+        | Error faults -> part |> guarded (Texts.unreadable verb faults) Ok
+        | Ok bars ->
+            let beats, steps = stepsOf bars
+
+            match Texts.lengthOf verb beats with
+            | Error faults -> part |> guarded faults Ok
+            | Ok round -> part |> guarded [] (Pattern.mannered (make round steps) >> Ok)
+
+    /// <summary>
+    /// A part whose notes and hits are each played as hard as a text says, a bar of the text to each bar of music, the whole repeating.
+    /// </summary>
+    /// <param name="text">The text: a whole number in per cent from 1 to 100 for each step, or a dot to leave the notes as they are; steps separated by blanks, bars by a vertical bar.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or every fault of the text, each with its bar, step, character and sentence.</returns>
+    /// <remarks>A note takes the strength of the step it starts in. An instrument answers with its tone as well as its loudness; a sound takes the share of its own level. An accent and a ghost still count, above and below what is written. Strength given again replaces what was given before, but where it has a dot.</remarks>
+    /// <example><code>"c4 e4 g4 c5" |> Notes.on sound |> Part.strength "55 45 60 90"</code></example>
+    let strength text part =
+        part |> written "Part.strength" (StrengthsReader.read text) (fun round steps -> Strengths(round, steps))
+
+    /// <summary>
+    /// The stretches for which a pedal is down, read from its steps: each press begins one, and a press, a dot or the end of the text ends it.
+    /// </summary>
+    /// <param name="beats">The beats of the whole text.</param>
+    /// <param name="steps">The steps, each with its beat.</param>
+    /// <returns>The stretches in order.</returns>
+    let private stretchesOf beats steps =
+        let ends = steps |> List.choose (fun (at, sign) -> match sign with Keep -> None | Press | Lift -> Some(at, sign))
+        let before = steps |> List.map snd |> fun signs -> List.last signs :: signs
+        let first = steps |> List.map snd |> List.head
+
+        steps
+        |> List.zip (List.truncate (List.length steps) before)
+        |> List.choose (fun (earlier, (at, sign)) ->
+            match sign with
+            | Keep
+            | Lift -> None
+            | Press ->
+                let up, next =
+                    ends
+                    |> List.tryFind (fun (later, _) -> Rational.compare later at > 0)
+                    |> Option.defaultValue (beats, first)
+
+                Some
+                    { Down = at
+                      Up = up
+                      Changed = earlier <> Lift
+                      Again = next = Press })
+
+    /// <summary>
+    /// A part played with the sustaining pedal, a bar of the text to each bar of music, the whole repeating.
+    /// </summary>
+    /// <param name="text">The text: x presses the pedal, ~ keeps it down, a dot lets it up; steps separated by blanks, bars by a vertical bar.</param>
+    /// <param name="part">The part, played on an instrument that has a pedal: Fonia's two acoustic grand pianos.</param>
+    /// <returns>The part, or every fault of the text, each with its bar, step, character and sentence.</returns>
+    /// <remarks>Two presses in a row are played as a pianist plays them: the pedal comes up just after the new notes are struck and goes down again before they are let go, so that one harmony gives way to the next without a gap. Pedalling given again replaces what was given before.</remarks>
+    /// <example><code>"c4 e4 g4 c5 | a3 c4 e4 a4" |> Notes.on Acoustic.acousticGrandPiano |> Part.pedal "x ~ ~ ~ | x ~ x ~"</code></example>
+    let pedal text part =
+        part |> written "Part.pedal" (PedalReader.read text) (fun round steps ->
+            let (Length.Duration beats) = round
+            Pedalling(round, stretchesOf beats steps))
+
+    /// <summary>
+    /// A part made louder or softer against the others.
+    /// </summary>
+    /// <param name="decibels">The change in decibels, from 60 below to 24 above; nought changes nothing.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or a fault when the change is out of range.</returns>
+    /// <remarks>The tone stays the same, unlike with strength. A volume given again replaces the one given before.</remarks>
+    /// <example><code>"a2 a2 c3 e3" |> Notes.on sound |> Part.volume 4.0&lt;dB&gt;</code></example>
+    let volume decibels part =
+        let given = Units.decibelsOf decibels
+
+        let own =
+            match given >= -60.0 && given <= 24.0 with
+            | true -> []
+            | false -> [ VolumeOutOfRange given ]
+
+        part |> guarded own (Pattern.mannered (Volume given) >> Ok)
+
+    /// <summary>
+    /// A part whose notes stand somewhere, or the faults of the verb that said where.
+    /// </summary>
+    /// <param name="faults">The faults of the movement.</param>
+    /// <param name="manner">Where the notes stand, or how they get there.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or every fault of the movement and of the part.</returns>
+    let private moved faults manner part =
+        part |> guarded (faults |> List.map MovementRefused) (Pattern.mannered manner >> Ok)
+
+    /// <summary>
+    /// A part heard from one place.
+    /// </summary>
+    /// <param name="place">The place.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or a fault when there is no such place.</returns>
+    /// <remarks>
+    /// A place is heard where a song is played live, in Fandango's window or its text version. A file written with Song.toWav has none.
+    /// </remarks>
+    /// <example><code>"a2 a2 c3 e3" |> Notes.on sound |> Part.at Place.left</code></example>
+    let at place part =
+        part |> moved (Place.unusable "Part.at" [ place ]) (Placement(Along(Staying place)))
+
+    /// <summary>
+    /// A part whose notes are heard from one place after another, in turn.
+    /// </summary>
+    /// <param name="places">The places. After the last comes the first.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or a fault when there is no place.</returns>
+    /// <remarks>Notes struck together share a place. A sound jumps from place to place, unless Part.glide says how long it takes.</remarks>
+    /// <example><code>"x x x x" |> Hits.on sound |> Part.placeEach [ Place.left; Place.right ]</code></example>
+    let placeEach places part =
+        let faults =
+            match places with
+            | [] -> [ NoPlaces "Part.placeEach" ]
+            | _ -> places |> Place.unusable "Part.placeEach"
+
+        part |> moved faults (Placement(InTurn places))
+
+    /// <summary>
+    /// A part that goes round the listener again and again, beginning in front and going to the right.
+    /// </summary>
+    /// <param name="bars">The bars that one round takes.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or a fault when a round takes less than a bar.</returns>
+    /// <remarks>It passes in front at one metre and behind at a metre and a half.</remarks>
+    /// <example><code>". x . x . x . x" |> Hits.on sound |> Part.circle 2&lt;bar&gt;</code></example>
+    let circle bars part =
+        let count = Units.barsOf bars
+        let round = Turning({ Right = 0.0; Front = -0.25; Above = 0.0 }, Place.near, Time.ofBars (Time.ofInt count))
+
+        part
+        |> guarded (barsFault "Part.circle" count) (Pattern.mannered (Placement(Along(Repeating round))) >> Ok)
+
+    /// <summary>
+    /// A part that goes along a way, counted from the start of the section the part sits in.
+    /// </summary>
+    /// <param name="path">The way.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or every fault of the way and of the part.</returns>
+    /// <example><code>"a2 a2 c3 e3" |> Notes.on sound |> Part.path (Path.line Place.far Place.near 16&lt;bar&gt;)</code></example>
+    let path path part =
+        match Path.voyage path with
+        | Ok voyage -> part |> moved [] (Placement(Along voyage))
+        | Error faults -> part |> guarded (faults |> List.map MovementRefused) Ok
+
+    /// <summary>
+    /// The faults of a length that a movement takes, and the length.
+    /// </summary>
+    /// <param name="least">Whether a number of beats is long enough.</param>
+    /// <param name="beats">The length.</param>
+    /// <returns>The length, or its fault.</returns>
+    let private movingFor least beats =
+        let given = Units.beatsOf beats
+
+        match Units.exactBeats given with
+        | Some exact when least given -> Ok exact
+        | Some _
+        | None -> Error [ BeatsNotUsable given ]
+
+    /// <summary>
+    /// A part that glides whenever its place changes: from note to note, from section to section, or because its line was changed while it plays.
+    /// </summary>
+    /// <param name="beats">How long the sound takes to get to its new place.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or a fault when the length is less than nought.</returns>
+    /// <remarks>A part is known by its name in the song. Under a new name it begins at its new place.</remarks>
+    /// <example><code>"x x x x" |> Hits.on sound |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5&lt;beat&gt;</code></example>
+    let glide beats part =
+        match beats |> movingFor (fun given -> given >= 0.0) with
+        | Ok exact -> part |> moved [] (Gliding exact)
+        | Error faults -> part |> guarded faults Ok
+
+    /// <summary>
+    /// A part whose every note flies by itself from one place to another.
+    /// </summary>
+    /// <param name="start">The place each note is struck at.</param>
+    /// <param name="finish">The place it flies to.</param>
+    /// <param name="beats">How long it flies.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The part, or its faults.</returns>
+    /// <remarks>A note that is over before is heard on the first part of the flight only.</remarks>
+    /// <example><code>"a5 . e5 c5" |> Notes.on sound |> Part.launch Place.near Place.far 1.0&lt;beat&gt;</code></example>
+    let launch start finish beats part =
+        match beats |> movingFor (fun given -> given > 0.0) with
+        | Ok exact -> part |> moved (Place.unusable "Part.launch" [ start; finish ]) (Placement(EachAlong(Crossing(start, finish, exact))))
+        | Error faults -> part |> guarded faults Ok
+
+    /// <summary>
     /// A part whose movements begin at a beat of a session, but for those already under way in the part it replaces.
     /// </summary>
     /// <param name="beat">The beat the part lands on.</param>
@@ -194,7 +405,7 @@ module Part =
         |> guarded [] (fun pattern ->
             reach "Part.turn" count pattern
             |> Result.bind (fun distance ->
-                Pattern.withinCycle (Pattern.turned distance) pattern |> refused "Part.turn"))
+                Pattern.rearranged (Pattern.turned distance) pattern |> refused "Part.turn"))
 
     /// <summary>
     /// A part that slips later by steps of its own grid at every given number of bars.
@@ -252,11 +463,11 @@ module Part =
         chosenBy "Part.swing" [] Swing (Units.pctOf share) part
 
     /// <summary>
-    /// The sound of the first hit in one cycle of a part, read from the cycle's own events.
+    /// The first hit in one cycle of a part played softly, read from the cycle's own events.
     /// </summary>
     /// <param name="cycle">The finite pattern one cycle holds.</param>
-    /// <returns>The sound, or nothing when the cycle holds no hit.</returns>
-    let private firstHit cycle =
+    /// <returns>The soft hit, or nothing when the cycle holds no hit.</returns>
+    let private softHit cycle =
         match Pattern.extent cycle with
         | Finite(Length.Duration size) ->
             Span.make Rational.zero size
@@ -265,9 +476,11 @@ module Part =
                 Pattern.query (Seed 0UL) window cycle
                 |> List.tryPick (fun event ->
                     match event.Value with
-                    | Struck(sound, _) -> Some sound
+                    | Struck(sound, _) -> Some(Struck(sound, Soft))
+                    | Beaten(musician, _) -> Some(Beaten(musician, Soft))
                     | Sounded _
-                    | Accented _ -> None))
+                    | Accented _
+                    | Performed _ -> None))
         | Empty
         | Endless -> None
 
@@ -287,8 +500,8 @@ module Part =
             |> Result.bind (fun chance ->
                 Pattern.withinCycle
                     (fun cycle ->
-                        match firstHit cycle with
-                        | Some sound -> Pattern.chosen (Ghosts(Struck(sound, Soft), chance)) cycle
+                        match softHit cycle with
+                        | Some ghost -> Pattern.chosen (Ghosts(ghost, chance)) cycle
                         | None -> Error NoCycleHere)
                     pattern)
             |> Result.mapError (fun fault ->
@@ -392,7 +605,7 @@ module Part =
 
             match missing with
             | [] ->
-                Pattern.withinCycle
+                Pattern.rearranged
                     (fun cycle -> wanted |> List.map (fun number -> barOf number cycle) |> allGood |> Result.map Pattern.inOrder)
                     pattern
                 |> refused "Part.order"

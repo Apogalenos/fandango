@@ -3,12 +3,14 @@ namespace Fandango
 module Tracker =
 
     /// <summary>
-    /// A sound as an instrument of a tracker page, to be named in two letters.
+    /// A sound, or an instrument of Fonia's, for the instrument column of a tracker page, to be named in two letters.
     /// </summary>
-    /// <param name="sound">The sound.</param>
+    /// <param name="played">The sound or the instrument.</param>
     /// <returns>What to write in the instrument column.</returns>
-    /// <example><code>sound |> Tracker.voice</code></example>
-    let voice sound = Some(Instrument sound)
+    /// <remarks>On an instrument the volume column is how strongly the note is played, a cut is an off, and the effects are a fault: an instrument cannot be steered.</remarks>
+    /// <example><code>Synths.brightPluck |> Tracker.voice</code></example>
+    let inline voice (played: ^played) =
+        Some((^played or Voicing) : (static member Of : ^played -> TrackerVoice) played)
 
     /// <summary>
     /// A tracker page as a part that repeats: rows down the page, two to eight channels across, each cell a note, an instrument, a volume and an effect.
@@ -32,6 +34,20 @@ module Tracker =
     /// <example><code>Tracker.blank 16&lt;row&gt; 3 |> printfn "%s"</code></example>
     let blank rows channels =
         TrackerPage.blank (Units.rowCountOf rows) channels
+
+    /// <summary>
+    /// One channel of a tracker page as a part of its own.
+    /// </summary>
+    /// <param name="number">The channel, counted from one.</param>
+    /// <param name="page">The page, as it was read or already moved, ordered or steered.</param>
+    /// <returns>The part, as long as the page, or a fault when the page has no such channel or nothing in the part is played side by side.</returns>
+    /// <remarks>What chance chose in the page is chosen anew in the channel.</remarks>
+    /// <example><code>page |> Tracker.channel 2&lt;ch&gt;</code></example>
+    let channel number page =
+        let wanted = Units.channelOf number
+
+        page
+        |> Part.guarded [] (Fandango.Kernel.Pattern.voice wanted >> Result.mapError (fun _ -> [ ChannelNotInPage wanted ]))
 
     /// <summary>
     /// The effect that shakes a note between itself and a note some semitones away, six times in the row.

@@ -1,3 +1,6 @@
 # Files under src/ that may define a class or inherit, because .NET or a library demands it. One path per line, then the reason.
-src/Fandango.Written/Notes.fs the static type Notes: Notes.on takes a list of notes or a figure piped in, and F# chooses between kinds only through the overloads of a member (docs/research/lines-compiled-2.md); the type holds no data and no function field
+src/Fandango.Written/Notes.fs the static types Notes, Chord and Hits: Notes.on takes a list of notes or a figure piped in, and F# chooses between kinds only through the overloads of a member (docs/research/lines-compiled-2.md); the type holds no data and no function field
+src/Fandango.Written/Strike.fs Musician overrides Equals and GetHashCode: Fonia's Instrument has no equality and strikes, parts and songs are values that have it; the two overrides compare the very instrument, hold nothing, and go when Fonia's instruments can be compared
 src/Fandango.Written/TrackerRow.fs the static type TrackerRow: a row of a tracker page is a tuple of two to eight cells, and F# takes tuples of several lengths only through the overloads of a member; the type holds no data and no function field
+src/Fandango.Host/Desktop.fs Avalonia requires an Application and a HostWindow: the desk is those two types, and the lifetime is told apart by the type test Avalonia documents
+src/Fandango.Written/TrackerPage.fs the static type Voicing: Tracker.voice takes a sound or an instrument piped in, and F# chooses between kinds only through the overloads of a member
