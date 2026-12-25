@@ -171,6 +171,25 @@ let opening = bassline |> Part.steer Port.cutoff (Flow.rise 400.0<Hz> 2400.0<Hz>
 
 `Part.steer` moves one control of a part's sound over bars, from the start of its section: here the filter opens for six bars and closes over two. `Flow.hold 800.0<Hz>` keeps it still.
 
+## A part that moves about you
+
+A part can stand anywhere about you, travel from place to place, or go round you.
+
+```fsharp
+let ticking = ". . x . :4" |> Hits.on Synths.hat |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5<beat>
+let circling = "a4 e5 c5 a5" |> Notes.on Synths.singingPluck |> Part.path (Path.round (Place.at 0.0<degree> 1.5<metre>) 4<bar>)
+let echo = circling |> Part.shift 0.75<beat> |> Part.launch Place.near Place.far 1.0<beat>
+let drifting = "a3+c4+e4" |> Notes.on Synths.ensemblePad |> Part.path (Path.line Place.far Place.left 4<bar> |> Path.thenTo Place.near 1<bar> |> Path.smoothly)
+```
+
+`Place.at 60.0<degree> 2.5<metre>` is any place: 0 degrees is in front of you, 90 to the right, 180 behind, 270 to the left. `Place.raised 1.0<metre>` lifts it. `Part.at` puts a part there, and `Part.placeEach` gives each note the next place in the list.
+
+A path goes from place to place over bars. `Path.again` repeats it, `Path.backwards` turns it round, and `Path.smoothly`, `Path.speedingUp`, `Path.slowingDown` and `Path.bouncing` change how it feels.
+
+With `Part.glide` a sound travels whenever its place changes: from note to note, into the next section, or when you edit the line while it plays. Without it, the sound jumps. `Part.launch` makes every note fly off by itself.
+
+This is heard when a song is played in Fandango's window or its text version. A file written with `Song.toWav` has no places.
+
 ## A tracker page
 
 Rows go down the page, channels across. Each cell is a note, an instrument, a volume and an effect, and every field has a fixed width, so the columns line up by themselves.
@@ -237,7 +256,7 @@ let arrange moment =
 
 `Song.toWav` returns `Ok ()`, or every mistake it found, together.
 
-Four whole songs are in [`songs`](songs/): Magnet Weather, Seven Lanterns Down, Copper Orchard and Salt Arithmetic.
+Four whole songs are in [`songs`](songs/): Magnet Weather, Seven Lanterns Down, Copper Orchard and Salt Arithmetic. Four small ones to change and learn from are beside them: Little Acid, Little Arpeggio, Little Anthem and Little Dancefloor.
 
 ## Licence
 

@@ -174,10 +174,10 @@ let opening = bassline |> Part.steer Port.cutoff (Flow.rise 400.0<Hz> 2400.0<Hz>
 A part can stand anywhere about you, travel from place to place, or go round you.
 
 ```fsharp
-let hats = ". . x . :4" |> Hits.on Synths.hat |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5<beat>
-let lead = "a4 e5 c5 a5" |> Notes.on Synths.singingPluck |> Part.path (Path.round (Place.at 0.0<degree> 1.5<metre>) 4<bar>)
-let echo = lead |> Part.shift 0.75<beat> |> Part.launch Place.near Place.far 1.0<beat>
-let pad = "a3+c4+e4" |> Notes.on Synths.ensemblePad |> Part.path (Path.line Place.far Place.left 4<bar> |> Path.thenTo Place.near 1<bar> |> Path.smoothly)
+let ticking = ". . x . :4" |> Hits.on Synths.hat |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5<beat>
+let circling = "a4 e5 c5 a5" |> Notes.on Synths.singingPluck |> Part.path (Path.round (Place.at 0.0<degree> 1.5<metre>) 4<bar>)
+let echo = circling |> Part.shift 0.75<beat> |> Part.launch Place.near Place.far 1.0<beat>
+let drifting = "a3+c4+e4" |> Notes.on Synths.ensemblePad |> Part.path (Path.line Place.far Place.left 4<bar> |> Path.thenTo Place.near 1<bar> |> Path.smoothly)
 ```
 
 `Place.at 60.0<degree> 2.5<metre>` is any place: 0 degrees is in front of you, 90 to the right, 180 behind, 270 to the left. `Place.raised 1.0<metre>` lifts it. `Part.at` puts a part there, and `Part.placeEach` gives each note the next place in the list.
