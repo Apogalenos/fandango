@@ -11,7 +11,7 @@ dotnet add package Fandango
 In F# Interactive:
 
 ```fsharp
-#r "nuget: Fandango, 0.5.0"
+#r "nuget: Fandango, 0.6.0"
 
 open Fonia
 open Fonia.Music
