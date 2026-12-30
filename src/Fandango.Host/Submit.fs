@@ -4,6 +4,7 @@ open System
 open System.IO
 open Fonia.Music
 open Fandango.Kernel
+open Fandango.Stage
 
 /// <summary>
 /// One line the child session prints while it sounds the arrangement.
@@ -18,6 +19,7 @@ type Report =
     | At of int64
     | Levels of peaks: float list
     | Voices of sounding: int
+    | Reached of notes: int
     | Failed of string
     | Misread of character: int * token: string * reason: string
     | Ended
@@ -308,24 +310,6 @@ module Submit =
     /// <example><code>Submit.carrying 420</code></example>
     let carrying voices = $"Fandango.Stage.Stage.carry {voices};;"
 
-    let hushing = "Fandango.Stage.Stage.hush ();;"
-
-    let settling = "Fandango.Stage.Stage.settle ();;"
-
-    /// <summary>
-    /// The script a child session runs: the assemblies, the player, and the arrangement.
-    /// </summary>
-    /// <param name="references">The assemblies, each a full path.</param>
-    /// <param name="opens">The lines the arrangement needs above it.</param>
-    /// <param name="text">The arrangement.</param>
-    /// <returns>The script.</returns>
-    /// <remarks>The page does not evaluate the arrangement. The child session does.</remarks>
-    /// <example><code>Submit.script [] [] "let melody = []"</code></example>
-    let script references opens text =
-        let head = references |> List.map referred |> String.concat "\n"
-        let names = sections text |> List.map (List.map (String.map (fun sign -> if sign = '"' then '\'' else sign) >> quoted) >> String.concat "; " >> fun part -> $"[ {part} ]") |> String.concat "; "
-        head + "\nlet hearSong song = song |> Fandango.Stage.Stage.hear [ " + names + " ]\n" + ([ prelude ] @ opens |> String.concat "\n") + "\n" + directed text + "\n"
-
     /// <summary>
     /// A whole number, when the text is one.
     /// </summary>
@@ -339,6 +323,119 @@ module Submit =
         with
         | :? FormatException -> None
         | :? OverflowException -> None
+
+    /// <summary>
+    /// What a child session is told to load a script whose song is asked something and not played.
+    /// </summary>
+    /// <param name="number">The number of the script.</param>
+    /// <param name="path">The file it was written to.</param>
+    /// <returns>The lines.</returns>
+    /// <example><code>Submit.consulting 2 "/tmp/song.fsx"</code></example>
+    let consulting number path =
+        $"System.Console.WriteLine \"@@ ASKED {number}\";;\n#load {quoted path};;\nSystem.Console.Error.WriteLine \"@@ DONE {number}\";;"
+
+    /// <summary>
+    /// What a child session is told to load a script whose song is prepared and not played.
+    /// </summary>
+    /// <param name="number">The number of the script.</param>
+    /// <param name="path">The file it was written to.</param>
+    /// <returns>The lines.</returns>
+    /// <example><code>Submit.preparing 2 "/tmp/song.fsx"</code></example>
+    let preparing number path =
+        $"#load {quoted path};;\nSystem.Console.Error.WriteLine \"@@ DONE {number}\";;"
+
+    /// <summary>
+    /// What a child session is told to sound the song it was given to prepare.
+    /// </summary>
+    /// <param name="number">The number it is to tell when the song begins to be heard.</param>
+    /// <returns>The lines.</returns>
+    /// <example><code>Submit.starting 3</code></example>
+    let starting number =
+        $"Fandango.Stage.Stage.call {number};;\nFandango.Stage.Stage.start ();;"
+
+    /// <summary>
+    /// The number of the script whose song is asked something next.
+    /// </summary>
+    /// <param name="line">A line of a child session.</param>
+    /// <returns>The number, or nothing when the line says something else.</returns>
+    /// <example><code>Submit.consulted "@@ ASKED 2"</code></example>
+    let consulted line =
+        match (string line).Split ' ' with
+        | [| "@@"; "ASKED"; number |] -> whole number
+        | _ -> None
+
+    /// <summary>
+    /// What a child session is told when a volume or a place that is held is moved. The line is for the stage and never reaches the compiler, so it is heard while a script is being compiled.
+    /// </summary>
+    /// <param name="held">The volume or the spot.</param>
+    /// <returns>The line, in thousandths.</returns>
+    /// <example><code>Loudness -9.0&lt;dB&gt; |> Submit.moving</code></example>
+    let moving held =
+        match held with
+        | Loudness decibels -> $"@@ FADE {int (round (1000.0 * float decibels))}"
+        | Whereabouts spot -> "@@ PLACE" :: Spot.written spot |> String.concat " "
+
+    /// <summary>
+    /// The volume or the spot a line tells the stage.
+    /// </summary>
+    /// <param name="line">A line sent to the child session.</param>
+    /// <returns>What is held, or nothing when the line is for the compiler.</returns>
+    /// <example><code>Submit.moved "@@ FADE -9000"</code></example>
+    let moved line =
+        match (string line).Split ' ' |> List.ofArray with
+        | [ "@@"; "FADE"; thousandths ] -> whole thousandths |> Option.map (fun thousandths -> Loudness(float thousandths / 1000.0 * 1.0<Fonia.dB>))
+        | "@@" :: "PLACE" :: Voyage.Spotted(spot, []) -> Some(Whereabouts spot)
+        | _ -> None
+
+    let hushing = "Fandango.Stage.Stage.hush ();;"
+
+    let settling = "Fandango.Stage.Stage.settle ();;"
+
+    let forgetting = "Fandango.Stage.Stage.forget ();;"
+
+    /// <summary>
+    /// A script that hands its song to the stage.
+    /// </summary>
+    /// <param name="deed">What the stage is to do with the song, by the name of its function.</param>
+    /// <param name="references">The assemblies, each a full path.</param>
+    /// <param name="opens">The lines the arrangement needs above it.</param>
+    /// <param name="text">The arrangement.</param>
+    /// <returns>The script.</returns>
+    let private handing deed references opens text =
+        let head = references |> List.map referred |> String.concat "\n"
+        let names = sections text |> List.map (List.map (String.map (fun sign -> if sign = '"' then '\'' else sign) >> quoted) >> String.concat "; " >> fun part -> $"[ {part} ]") |> String.concat "; "
+        head + $"\nlet hearSong song = song |> Fandango.Stage.Stage.{deed} [ " + names + " ]\n" + ([ prelude ] @ opens |> String.concat "\n") + "\n" + directed text + "\n"
+
+    /// <summary>
+    /// The script a child session runs: the assemblies, the player, and the arrangement.
+    /// </summary>
+    /// <param name="references">The assemblies, each a full path.</param>
+    /// <param name="opens">The lines the arrangement needs above it.</param>
+    /// <param name="text">The arrangement.</param>
+    /// <returns>The script.</returns>
+    /// <remarks>The page does not evaluate the arrangement. The child session does.</remarks>
+    /// <example><code>Submit.script [] [] "let melody = []"</code></example>
+    let script references opens text = text |> handing "hear" references opens
+
+    /// <summary>
+    /// The script a child session runs to find the notes a volume or a place belongs to. Nothing of it is played.
+    /// </summary>
+    /// <param name="references">The assemblies, each a full path.</param>
+    /// <param name="opens">The lines the arrangement needs above it.</param>
+    /// <param name="text">The arrangement, with another one in its place.</param>
+    /// <returns>The script.</returns>
+    /// <example><code>Submit.reaching [] [] "let melody = []"</code></example>
+    let reaching references opens text = text |> handing "reach" references opens
+
+    /// <summary>
+    /// The script a child session runs to prepare a song that may be played next.
+    /// </summary>
+    /// <param name="references">The assemblies, each a full path.</param>
+    /// <param name="opens">The lines the arrangement needs above it.</param>
+    /// <param name="text">The arrangement.</param>
+    /// <returns>The script.</returns>
+    /// <example><code>Submit.foreseeing [] [] "let melody = []"</code></example>
+    let foreseeing references opens text = text |> handing "foresee" references opens
 
     /// <summary>
     /// A wide whole number, when the text is one.
@@ -395,6 +492,7 @@ module Submit =
             match List.length read = List.length peaks with
             | true -> Levels(read |> List.map (fun peak -> float peak / 100.0))
             | false -> Quiet
+        | [ "@@"; "REACH"; notes ] -> whole notes |> Option.map Reached |> Option.defaultValue Quiet
         | [ "@@"; "VOICES"; sounding ] -> whole sounding |> Option.map Voices |> Option.defaultValue Quiet
         | "@@" :: "MISREAD" :: character :: token :: rest ->
             match whole character with

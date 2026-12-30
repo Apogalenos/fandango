@@ -14,6 +14,7 @@ let ``every example song sounds whole and keeps under full scale`` () =
           "Seven Lanterns Down", Fandango.Songs.SevenLanternsDown.song
           "Copper Orchard", Fandango.Songs.CopperOrchard.song
           "Salt Arithmetic", Fandango.Songs.SaltArithmetic.song
+          "Happy Birthday", Fandango.Songs.HappyBirthday.song
           "Little Acid", Fandango.Songs.LittleAcid.song
           "Little Arpeggio", Fandango.Songs.LittleArpeggio.song
           "Little Anthem", Fandango.Songs.LittleAnthem.song

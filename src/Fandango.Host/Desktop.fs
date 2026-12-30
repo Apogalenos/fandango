@@ -137,13 +137,15 @@ module Panels =
     /// The editor of the script.
     /// </summary>
     /// <param name="names">Where names come from.</param>
+    /// <param name="busy">Whether something else is open over the script, so that the list stays closed.</param>
     /// <param name="opens">Tells the lines the song needs above it.</param>
     /// <param name="learnt">Tells what the guesses are made from.</param>
     /// <param name="tell">Shows a sentence in the window, or clears it.</param>
+    /// <param name="notation">Tells by which names notes are shown.</param>
     /// <param name="text">The text the sheet opens with.</param>
     /// <returns>The editor, what it stands in with the list over it, and a way to close the list before the text is replaced.</returns>
     /// <remarks>The list opens by itself once the caret has rested for a quarter of a second, and at once after a letter.</remarks>
-    let private editor names opens learnt tell text =
+    let private editor names busy opens learnt tell notation text =
         let held = TextEditor()
         held.Text <- text
         held.ShowLineNumbers <- true
@@ -152,6 +154,7 @@ module Panels =
         held.Padding <- Thickness(6.0, 10.0, 10.0, 0.0)
         held.Background <- Brushes.Transparent
         held.Options.LineHeightFactor <- 1.2
+        held.TextArea.TextView.ElementGenerators.Add(held |> Engraving.names notation)
         held.TextArea.SelectionCornerRadius <- 4.0
 
         let fresh () =
@@ -200,7 +203,7 @@ module Panels =
                 match view.TranslatePoint(Point(caret.X - view.ScrollOffset.X, caret.Y - view.ScrollOffset.Y), over) |> Option.ofNullable with
                 | None -> ()
                 | Some place ->
-                    let ghost = TextBlock(Text = Menu.ghost (now ()) open', FontFamily = held.FontFamily, FontSize = held.FontSize)
+                    let ghost = TextBlock(Text = (open' |> Menu.ghost (now ()) |> Notation.told (notation ())), FontFamily = held.FontFamily, FontSize = held.FontSize)
                     ghost.Foreground <- Page.paint (tone ()).Quiet
                     ghost.Opacity <- 0.75
                     ghost.IsHitTestVisible <- false
@@ -208,7 +211,7 @@ module Panels =
                     Canvas.SetLeft(ghost, place.X)
                     Canvas.SetTop(ghost, place.Y)
                     over.Children.Add ghost
-                    let list = open' |> listed (tone ()) (density held) (fun index -> take { open' with Chosen = index })
+                    let list = open' |> Menu.told (notation ()) |> listed (tone ()) (density held) (fun index -> take { open' with Chosen = index })
                     list.Measure(Size(460.0, 600.0))
                     let below = place.Y + caret.Height + 4.0
 
@@ -251,7 +254,7 @@ module Panels =
                             lacking := false
                             found := Some { Start = start; Names = given }
 
-                            match held.CaretOffset - Completion.typed held.Text held.CaretOffset = start, !menu with
+                            match held.CaretOffset - Completion.typed held.Text held.CaretOffset = start && not (busy ()), !menu with
                             | true, Some { Sure = true }
                             | false, _ -> ()
                             | true, _ -> prompt wished)
@@ -287,7 +290,7 @@ module Panels =
         resting.Tick.Add(fun _ ->
             resting.Stop()
 
-            match held.TextArea.IsKeyboardFocusWithin && held.TextArea.Selection.IsEmpty with
+            match held.TextArea.IsKeyboardFocusWithin && held.TextArea.Selection.IsEmpty && not (busy ()) with
             | true -> prompt false
             | false -> ())
 
@@ -471,7 +474,7 @@ module Panels =
             /// <param name="view">The text as it is laid out.</param>
             /// <param name="drawing">What is drawn on.</param>
             member _.Draw(view, drawing) =
-                let tone, sections, signs, wrong = lit ()
+                let tone, sections, signs, wrong, volume = lit ()
                 let live = Color.Parse(string tone.Live)
 
                 for section in sections do
@@ -498,6 +501,11 @@ module Panels =
 
                         shape (2.0 + 5.0 * sign.Shine) (0.16 * sign.Shine)
                         shape (1.0 + 2.0 * sign.Shine) (0.5 * sign.Shine)
+
+                for from, count, strength in Option.toList volume do
+                    for place in BackgroundGeometryBuilder.GetRectsForSegment(view, TextSegment(StartOffset = from, Length = count)) do
+                        let brush share = Avalonia.Media.Immutable.ImmutableSolidColorBrush(live, share * strength)
+                        drawing.DrawRectangle(brush 0.2, Avalonia.Media.Immutable.ImmutablePen(brush 0.55, 1.0), place.Inflate(Thickness(3.0, 1.0)), 5.0, 5.0)
 
                 for from, count in Option.toList wrong do
                     let hot = Color.Parse(string tone.Hot)
@@ -609,11 +617,11 @@ module Panels =
     /// </summary>
     /// <param name="name">What it shows, for a person who hears the window read out.</param>
     /// <param name="file">The name of its file.</param>
-    /// <param name="size">How wide and high it is shown.</param>
+    /// <param name="size">How high it is shown. It is as wide as it is drawn for that.</param>
     /// <returns>The picture.</returns>
     let private artwork name file size =
         use held = AssetLoader.Open(Uri $"avares://Fandango.Host/Assets/{file}")
-        let picture = Image(Source = new Avalonia.Media.Imaging.Bitmap(held), Width = size, Height = size)
+        let picture = Image(Source = new Avalonia.Media.Imaging.Bitmap(held), Height = size)
         picture.VerticalAlignment <- VerticalAlignment.Center
         RenderOptions.SetBitmapInterpolationMode(picture, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality)
         Automation.AutomationProperties.SetName(picture, name)
@@ -650,7 +658,8 @@ module Panels =
             | true -> Page.light
             | false -> Page.dark
 
-        let board () = Studio.board (clock ()) !studio
+        let notation = ref (memory.Reads())
+        let board () = Studio.board (clock ()) !studio |> Notation.scene !notation
         let sight = new State<_>({ Board = board (); Tone = tone (); Width = 0.0; Height = 0.0 })
         let page = ContentControl()
         let said = TextBlock(TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MinHeight = 18.0)
@@ -668,8 +677,8 @@ module Panels =
         let loading = ProgressBar(Minimum = 0.0, Maximum = 1.0, Height = 4.0, MinHeight = 4.0, CornerRadius = CornerRadius 2.0, Opacity = 0.0)
         loading.Margin <- Thickness(16.0, 0.0, 16.0, 8.0)
         Automation.AutomationProperties.SetName(loading, "Loading the song")
+        let notes = TextBlock(Text = "Notation", VerticalAlignment = VerticalAlignment.Center)
         let powered = TextBlock(Text = "Powered by", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.0)
-        let engine = TextBlock(Text = "Fonia", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.0, FontWeight = FontWeight.SemiBold)
         let unsaved = TextBlock(Text = "Not saved", VerticalAlignment = VerticalAlignment.Center, IsVisible = false)
         let position = TextBlock(VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium)
 
@@ -679,12 +688,14 @@ module Panels =
 
         let written = ref None
 
+        let lever = ref None
+
         let lit () =
             match !written with
-            | None -> tone (), [], [], None
+            | None -> tone (), [], [], None, None
             | Some held ->
                 let board, sent, now = board (), (!studio).Script, (held :> TextEditor).Text
-                tone (), board.Passing |> Follow.passed sent now, board.Lit |> Follow.moved sent now, !studio |> Studio.wrong now
+                tone (), board.Passing |> Follow.passed sent now, board.Lit |> Follow.moved sent now, !studio |> Studio.wrong now, !lever |> Option.bind (fun open' -> open'.Marked())
 
         let grounds = ref []
         let sheets = ref []
@@ -709,7 +720,7 @@ module Panels =
             unsaved.Foreground <- Page.paint tone.Quiet
             share.Foreground <- Page.paint tone.Quiet
             powered.Foreground <- Page.paint tone.Quiet
-            engine.Foreground <- Page.paint tone.Quiet
+            notes.Foreground <- Page.paint tone.Quiet
             turning.Stroke <- Page.paint tone.Live
             loading.Foreground <- Page.paint tone.Live
             loading.Background <- Page.paint tone.Line
@@ -748,6 +759,7 @@ module Panels =
 
         let seek () =
             !written
+            |> Option.filter (fun _ -> !lever |> Option.forall (fun fader -> not (fader.Busy())))
             |> Option.iter (fun held ->
                 let held = held :> TextEditor
                 let line = held.TextArea.TextView.DefaultLineHeight
@@ -796,8 +808,12 @@ module Panels =
 
             (sight :> IWritable<_>).Set { Board = board; Tone = tone (); Width = page.Bounds.Width; Height = page.Bounds.Height }
             !written |> Option.iter (fun held -> (held :> TextEditor).TextArea.TextView.InvalidateLayer KnownLayer.Background)
+            !lever |> Option.iter (fun open' -> open'.Frame())
 
         let hearing = ref ignore
+
+        let moving () =
+            Studio.moving (clock ()) !studio || !lever |> Option.exists (fun open' -> open'.Moving())
 
         let rec run () =
             match TopLevel.GetTopLevel desk with
@@ -809,22 +825,26 @@ module Panels =
                     !hearing ()
                     show ()
 
-                    match Studio.moving (clock ()) !studio with
+                    match moving () with
                     | true -> run ()
                     | false -> running := false)
 
-        let become change =
-            studio := change !studio
+        let wake () =
             show ()
 
-            match !running, Studio.moving (clock ()) !studio with
+            match !running, moving () with
             | false, true -> run ()
             | true, _
             | false, false -> ()
 
+        let become change =
+            studio := change !studio
+            wake ()
+
         let pupil = ref (Pupil.taughtBy memory)
         let paper = ref Paper.blank
-        let script, sheet, dismiss = editor names (fun () -> (!paper).Kept.Opens) (fun () -> (!pupil).Learnt) (fun sentence -> become (Studio.says sentence)) ""
+        let busy () = !lever |> Option.exists (fun open' -> open'.Busy())
+        let script, sheet, dismiss = editor names busy (fun () -> (!paper).Kept.Opens) (fun () -> (!pupil).Learnt) (fun sentence -> become (Studio.says sentence)) (fun () -> !notation) ""
         written := Some script
         script.TextArea.TextView.BackgroundRenderers.Add(marker lit)
 
@@ -843,6 +863,7 @@ module Panels =
                     | Report.Began _ ->
                         let changed = Studio.sounding !studio
                         become (Studio.told (clock ()) report)
+                        !lever |> Option.iter (fun open' -> open'.Hear report)
                         if not changed then seek ()
                     | Report.At _
                     | Report.Levels _
@@ -850,8 +871,11 @@ module Panels =
                     | Report.Ready _
                     | Report.Failed _
                     | Report.Misread _
-                    | Report.Ended
-                    | Report.Quiet -> become (Studio.told (clock ()) report)))
+                    | Report.Quiet -> become (Studio.told (clock ()) report)
+                    | Report.Reached _
+                    | Report.Ended ->
+                        become (Studio.told (clock ()) report)
+                        !lever |> Option.iter (fun open' -> open'.Hear report)))
 
         let deaf = speakers (fun output -> screen.Post(fun () -> become (Studio.through output)))
 
@@ -862,6 +886,35 @@ module Panels =
         let give () =
             become (Studio.sent script.Text)
             player.Play(!paper |> Paper.score script.Text)
+
+        let part name =
+            let studio = !studio
+            let beat = Studio.beat (clock ()) studio
+            let lane = studio.Parts |> List.tryFindIndex ((=) name)
+            let tone = tone ()
+
+            Color.Parse(lane |> Option.map (Page.partly tone) |> Option.defaultValue tone.Live),
+            studio.Strikes
+            |> List.filter (fun strike -> Studio.sounding studio && strike.Part = name && strike.Begins <= beat && beat - strike.Begins < 1.0)
+            |> List.map (fun strike -> strike.Key, beat - strike.Begins)
+
+        let fader =
+            script
+            |> Lever.over
+                { Clock = clock
+                  Tone = tone
+                  Notation = fun () -> !notation
+                  Sounding = fun () -> Studio.sounding !studio
+                  Part = part
+                  Reach = fun asked -> player.Reach(!paper |> Paper.score asked)
+                  Move = player.Move
+                  Board = board
+                  Give = give
+                  Clear = dismiss
+                  Wake = wake }
+
+        sheet.Children.Add fader.View
+        lever := Some fader
 
         let hear () =
             match Studio.due (clock ()) !studio && not (String.IsNullOrWhiteSpace script.Text) with
@@ -882,6 +935,7 @@ module Panels =
         let stop () =
             player.Stop()
             become (Studio.told (clock ()) Report.Ended)
+            fader.Hear Report.Ended
 
         let asked = dialogsFor desk
         let songs = ComboBox(PlaceholderText = "Choose a song", MinWidth = 190.0, CornerRadius = CornerRadius 8.0)
@@ -893,8 +947,29 @@ module Panels =
 
         songs.TemplateApplied.Add(fun applied ->
             applied.NameScope.Find<Popup> "PART_Popup" |> Option.ofObj |> Option.iter (fun opened -> opened.ShouldUseOverlayLayer <- true)
-            sheets := applied.NameScope.Find<Border> "PopupBorder" |> Option.ofObj |> Option.toList
+            applied.NameScope.Find<Border> "PopupBorder" |> Option.ofObj |> Option.iter (fun sheet -> sheets := sheet :: !sheets)
             paint ())
+
+        let systems = ComboBox(MinWidth = 118.0, CornerRadius = CornerRadius 8.0)
+        systems.ItemsSource <- Notation.all |> List.map Notation.title
+        systems.SelectedIndex <- Notation.all |> List.findIndex ((=) !notation)
+        Automation.AutomationProperties.SetName(systems, "Notation")
+
+        systems.TemplateApplied.Add(fun applied ->
+            applied.NameScope.Find<Popup> "PART_Popup" |> Option.ofObj |> Option.iter (fun opened -> opened.ShouldUseOverlayLayer <- true)
+            applied.NameScope.Find<Border> "PopupBorder" |> Option.ofObj |> Option.iter (fun sheet -> sheets := sheet :: !sheets)
+            paint ())
+
+        systems.SelectionChanged.Add(fun _ ->
+            Notation.all
+            |> List.tryItem systems.SelectedIndex
+            |> Option.filter ((<>) !notation)
+            |> Option.iter (fun chosen ->
+                notation := chosen
+                memory.Choose chosen
+                dismiss ()
+                script.TextArea.TextView.Redraw()
+                wake ()))
 
         let changed () = !paper |> Paper.changed script.Text
 
@@ -919,6 +994,7 @@ module Panels =
             let text = next.Kept.Body
             stop ()
             dismiss ()
+            fader.Drop()
             paper := next
             script.Text <- text
             script.CaretOffset <- 0
@@ -931,6 +1007,7 @@ module Panels =
             arrive 0 script
             become (Studio.shown (clock ()) { Title = next.Called; Text = text })
             naming ()
+            next |> Shelf.ahead offered script.Text |> player.Prepare
 
         let store path next =
             let score = !paper |> Paper.score script.Text
@@ -996,6 +1073,7 @@ module Panels =
         let left = StackPanel(Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8.0)
         let logo = artwork "Fandango" "fandango-128.png" 40.0
         logo.Margin <- Thickness(0.0, -4.0, 4.0, -4.0)
+        logo.IsVisible <- not (OperatingSystem.IsWindows())
         left.Children.Add logo
         left.Children.Add songs
         left.Children.Add(button $"Open a song ({command}O)" "M1,3 H6 L7.5,4.5 H15 V13 H1 Z" fetch)
@@ -1011,8 +1089,10 @@ module Panels =
         for beat in beats do
             right.Children.Add beat
 
-        position.Margin <- Thickness(10.0, 0.0, 4.0, 0.0)
+        position.Margin <- Thickness(10.0, 0.0, 14.0, 0.0)
         right.Children.Add position
+        right.Children.Add notes
+        right.Children.Add systems
         let above = DockPanel(Margin = Thickness(16.0, 14.0, 16.0, 12.0))
         DockPanel.SetDock(right, Avalonia.Controls.Dock.Right)
         above.Children.Add right
@@ -1043,12 +1123,11 @@ module Panels =
         middle.Children.Add bar
         middle.Children.Add parts
         DockPanel.SetDock(above, Avalonia.Controls.Dock.Top)
-        let credit = StackPanel(Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5.0)
+        let credit = StackPanel(Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8.0)
         credit.Children.Add powered
-        credit.Children.Add(artwork "Fonia" "fonia-128.png" 20.0)
-        credit.Children.Add engine
+        credit.Children.Add(artwork "Fonia" "fonia-name-256.png" 56.0)
         Grid.SetColumn(credit, 1)
-        let below = Grid(Margin = Thickness(20.0, 0.0, 20.0, 10.0), ColumnDefinitions = ColumnDefinitions "1*,Auto,1*", ColumnSpacing = 16.0)
+        let below = Grid(Margin = Thickness(20.0, 0.0, 20.0, 6.0), ColumnDefinitions = ColumnDefinitions "1*,Auto,1*", ColumnSpacing = 16.0)
         below.Children.Add said
         below.Children.Add credit
         DockPanel.SetDock(below, Avalonia.Controls.Dock.Bottom)

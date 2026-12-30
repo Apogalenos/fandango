@@ -17,6 +17,7 @@
     <Compile Include="$(BaseIntermediateOutputPath)songs/SevenLanternsDown.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/CopperOrchard.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/SaltArithmetic.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/HappyBirthday.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAcid.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleArpeggio.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAnthem.fs" />

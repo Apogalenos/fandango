@@ -9,7 +9,7 @@ dotnet add package Fandango
 In F# Interactive:
 
 ```fsharp
-#r "nuget: Fandango, 0.5.0"
+#r "nuget: Fandango, 0.6.0"
 
 open Fonia
 open Fonia.Music
@@ -254,7 +254,7 @@ let arrange moment =
 
 `Song.toWav` returns `Ok ()`, or every mistake it found, together.
 
-Four whole songs are in [`songs`](https://github.com/Apogalenos/fandango/tree/main/songs): Magnet Weather, Seven Lanterns Down, Copper Orchard and Salt Arithmetic. Four small ones to change and learn from are beside them: Little Acid, Little Arpeggio, Little Anthem and Little Dancefloor.
+Five whole songs are in [`songs`](https://github.com/Apogalenos/fandango/tree/main/songs): Magnet Weather, Seven Lanterns Down, Copper Orchard, Salt Arithmetic and Happy Birthday, which begins as a waltz and turns into acid trance. Four small ones to change and learn from are beside them: Little Acid, Little Arpeggio, Little Anthem and Little Dancefloor.
 
 ## Licence
 

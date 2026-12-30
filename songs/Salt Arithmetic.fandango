@@ -18,8 +18,8 @@ let voice resonance decay =
     |> Synth.level 0.3
 
 let backbeat = ". x :2" |> Hits.on Synths.snare |> Part.volume -16.2<dB>
-let skips = ". x :8" |> Hits.on Synths.snare |> Part.chanceAt 8<step> 55<pct> |> Part.strength "20 25 20 35 :4" |> Part.volume -19.2<dB>
-let ticking = "x . x x . x x . x x . x x . x x" |> Hits.on Synths.hat |> Part.strength "75 35 50 30 :4" |> Part.swing 57<pct> |> Part.volume -19.2<dB>
+let skips = ". x :8" |> Hits.on Synths.snare |> Part.chanceAt 8<step> 55<pct> |> Part.strength "20 25 20 35 :4" |> Part.volume -19.2<dB> |> Part.at Place.behindAbove
+let ticking = "x . x x . x x . x x . x x . x x" |> Hits.on Synths.hat |> Part.strength "75 35 50 30 :4" |> Part.swing 57<pct> |> Part.volume -19.2<dB> |> Part.path (Path.round Place.near 2<bar>)
 
 let ki = kick |> Tracker.voice
 let qu = voice 10.0 0.14<s> |> Tracker.voice
@@ -60,24 +60,24 @@ let page =
       (___, __, ___, ___), (a_3, __, ___, ___), (hit, __, ___, ___) ]
     |> Tracker.rows 4<row/beat>
 
-let asked sweep = page |> Tracker.channel 1<ch> |> Part.steer Port.cutoff sweep |> Part.volume -5.7<dB>
-let answered sweep = page |> Tracker.channel 2<ch> |> Part.steer Port.cutoff sweep |> Part.volume -6.2<dB>
+let asked sweep = page |> Tracker.channel 1<ch> |> Part.steer Port.cutoff sweep |> Part.volume -5.7<dB> |> Part.at (Place.at 300.0<degree> 1.0<metre>)
+let answered sweep = page |> Tracker.channel 2<ch> |> Part.steer Port.cutoff sweep |> Part.volume -6.2<dB> |> Part.at (Place.at 60.0<degree> 1.0<metre>)
 let broken = page |> Tracker.channel 3<ch> |> Part.volume -15.2<dB>
 
 let ground = "e1 . . e1 . . . e1 . . e1 . . e1 . g1 | c1 . . c1 . . . c1 . . d1 . . d1 . d1" |> Notes.on Synths.punchBass |> Part.volume -5.2<dB>
 
 let counting = "e5 g5 b5 d6 b5 g5 fs5 b4" |> Notes.on Synths.tineKeys |> Part.strength "70 45 55 80 50 40 60 35"
-let one = counting |> Part.volume -10.2<dB>
-let two = counting |> Part.slip 1<step> 2<bar> |> Part.volume -11.7<dB>
+let one = counting |> Part.volume -10.2<dB> |> Part.placeEach [ Place.left; Place.near; Place.right; Place.behindAbove ] |> Part.glide 0.25<beat>
+let two = counting |> Part.slip 1<step> 2<bar> |> Part.volume -11.7<dB> |> Part.path (Path.round Place.behind 4<bar> |> Path.backwards)
 
-let pad = "e3+b3+d4+g4 | c3+g3+b3+e4 | a2+e3+c4+g4 | b2+fs3+d4+a4" |> Notes.on Synths.ensemblePad |> Part.volume -10.2<dB>
+let pad = "e3+b3+d4+g4 | c3+g3+b3+e4 | a2+e3+c4+g4 | b2+fs3+d4+a4" |> Notes.on Synths.ensemblePad |> Part.volume -10.2<dB> |> Part.path (Path.round Place.right 16<bar>)
 
 let line =
     "b4~~~~~~~~~~ . . . . . . . . . . d5 . e5 . . | g5~~~~ . . . . fs5 . e5 . d5~~~ . . . b4 . . | c5~~~~~~~~~~ . . . . . . . . . . e5 . g5 . . | fs5~~~~~~~~ . . . . . . . . d5 . b4 . a4 . ."
     |> Notes.on Synths.hollowLead
     |> Part.volume -5.7<dB>
 
-let crowd = "x :4 | x :8" |> Hits.on Synths.snare |> Part.strength "25 30 40 50 | 60 70 80 95" |> Part.volume -15.2<dB>
+let crowd = "x :4 | x :8" |> Hits.on Synths.snare |> Part.strength "25 30 40 50 | 60 70 80 95" |> Part.volume -15.2<dB> |> Part.placeEach [ Place.left; Place.behind; Place.right; Place.near ]
 
 type Sum =
     | Tally

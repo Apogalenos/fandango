@@ -9,6 +9,8 @@ open Fandango.Kernel
 /// </summary>
 type Call =
     {
+        /// Which of the strikes of the song it is, counted from nought.
+        Rank: int
         /// The number of the part, counted through all the sections.
         Voice: int
         /// Where the line of the part says its notes stand, and the beat that was said from.
@@ -65,14 +67,15 @@ module Travel =
     /// <summary>
     /// The calls of the strikes that stand at one place in the script, in which places in turn are given out.
     /// </summary>
+    /// <param name="tempo">The tempo in beats a minute, for a note is moved by milliseconds when it is played as a person would.</param>
     /// <param name="asked">Where the line says the notes stand, and the beat that was said from.</param>
-    /// <param name="strikes">The strikes, each with the number of its part.</param>
+    /// <param name="strikes">The strikes, each with its number and that of its part.</param>
     /// <returns>The calls. Strikes at one beat share a place.</returns>
-    let private standing asked strikes =
+    let private standing tempo asked strikes =
         let stand, origin = asked
 
         strikes
-        |> List.groupBy (fun (_, event) -> let (Span.Bounds(start, _)) = event.Whole in start)
+        |> List.groupBy (fun (_, (_, event)) -> let (Span.Bounds(start, _)) = event.Whole in start)
         |> List.sortWith (fun (one, _) (other, _) -> Rational.compare one other)
         |> List.mapi (fun turn (start, together) ->
             let onset = beats start
@@ -85,13 +88,14 @@ module Travel =
                 | EachAlong voyage -> voyage |> Way.begun onset, Voyage.lasting voyage
 
             together
-            |> List.map (fun (voice, event) ->
+            |> List.map (fun (number, (voice, event)) ->
                 let (Span.Bounds(_, stop)) = event.Whole
 
-                { Voice = voice
+                { Rank = number
+                  Voice = voice
                   Asked = asked
                   Onset = onset
-                  Struck = onset + beats event.Nudge
+                  Struck = onset + beats event.Nudge / 1000.0 * tempo / 60.0 |> max 0.0
                   Over = max (beats stop) (onset + lasting)
                   Glide = event |> Manners.glide |> beats
                   Aim = aim
@@ -137,14 +141,15 @@ module Travel =
     /// <summary>
     /// The calls of one part from all its strikes.
     /// </summary>
-    /// <param name="strikes">The strikes, each with the number of the part in its section.</param>
+    /// <param name="tempo">The tempo in beats a minute.</param>
+    /// <param name="strikes">The strikes, each with its number in the song and that of its part.</param>
     /// <returns>The calls, in the order they are written. None for strikes without a place.</returns>
-    /// <example><code>strikes |> List.map (fun event -> 0, event) |> Travel.ofStrikes</code></example>
-    let internal ofStrikes strikes =
+    /// <example><code>strikes |> List.mapi (fun number event -> number, (0, event)) |> Travel.ofStrikes 120.0</code></example>
+    let internal ofStrikes tempo strikes =
         strikes
-        |> List.choose (fun (voice, event) -> event |> Manners.placement |> Option.map (fun asked -> asked, (voice, event)))
+        |> List.choose (fun (number, (voice, event)) -> event |> Manners.placement |> Option.map (fun asked -> asked, (number, (voice, event))))
         |> List.groupBy fst
-        |> List.collect (fun (asked, found) -> found |> List.map snd |> standing asked)
+        |> List.collect (fun (asked, found) -> found |> List.map snd |> standing tempo asked)
         |> List.sortBy _.Onset
         |> followed None
 
@@ -186,7 +191,7 @@ module Travel =
     /// </summary>
     /// <param name="calls">The calls of the part.</param>
     /// <returns>The stretches. One that stays or travels ends where the next begins, unless a bar of silence lies between; notes that fly by themselves overlap.</returns>
-    /// <example><code>strikes |> Travel.ofStrikes |> Travel.legs</code></example>
+    /// <example><code>strikes |> Travel.ofStrikes 120.0 |> Travel.legs</code></example>
     let legs calls =
         let groups =
             calls

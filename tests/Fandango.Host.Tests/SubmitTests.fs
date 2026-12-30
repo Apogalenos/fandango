@@ -8,6 +8,7 @@ open Xunit
 open Fandango.Kernel
 open Fandango.Host
 open Fandango.Scene
+open Fandango.Stage
 
 /// <summary>
 /// Play sounds the arrangement that is written, not the wave file the text would write.
@@ -196,6 +197,7 @@ let private begins line =
     | Report.At _
     | Report.Levels _
     | Report.Voices _
+    | Report.Reached _
     | Report.Ready _
     | Report.Given _
     | Report.Placed _
@@ -294,6 +296,7 @@ let ``closing the player ends the session that sounds the song`` () =
             | Report.Hit _
             | Report.Levels _
             | Report.Voices _
+            | Report.Reached _
             | Report.Ready _
             | Report.Given _
             | Report.Placed _
@@ -357,6 +360,33 @@ let ``a player tells which note it could not read`` () =
     let found = until []
     player.Close()
     Assert.Equal<(int * string * bool) list>([ 4, "f#5", true ], found)
+
+/// <summary>
+/// A song that was prepared is evaluated once, whether it is played while that goes on or after it, and what is wrong with it is told only when it is played.
+/// </summary>
+[<Fact>]
+let ``a song that was prepared is played without being read again`` () =
+    let told = new Collections.Concurrent.BlockingCollection<Report>()
+    let deadline = new Threading.CancellationTokenSource(TimeSpan.FromSeconds 40.0)
+    let player = Player.inChildSession told.Add
+    let score = { Opens = []; Body = "System.Console.WriteLine \"@@ HEARD 7\"\nlet tune = \"a4 f#5\" |> Notes.on Synths.tightBass\n[ [ tune ] |> Bars.together 1<bar> ] |> Song.inOrder 120.0<bpm>" }
+    player.Carry 256
+    player.Prepare(Some score)
+
+    let rec until found =
+        match told.Take deadline.Token with
+        | Report.Ended -> List.rev found
+        | Report.At heard -> until (string heard :: found)
+        | Report.Misread(_, token, _) -> until (token :: found)
+        | _ -> until found
+
+    player.Play score
+    let first = until []
+    player.Play score
+    let again = until []
+    player.Close()
+    Assert.Equal<string list>([ "7"; "f#5" ], first)
+    Assert.Equal<string list>([ "f#5" ], again)
 
 /// <summary>
 /// The levels a child session tells are decibels, one to a channel, and a damaged line tells none.
@@ -466,3 +496,38 @@ let ``the sections of a song are found where they are written`` () =
 let ``the script names the parts to the stage`` () =
     let script = "[ [ kick; pad ] |> Bars.together 1<bar>; [ pad ] |> Bars.together 1<bar> ] |> Song.inOrder 120.0<bpm>" |> Submit.script [] []
     Assert.Contains("Stage.hear [ [ \"kick\"; \"pad\" ]; [ \"pad\" ] ]", script)
+
+/// <summary>
+/// A volume or a place that is moved goes to the stage itself. Everything else goes to the compiler.
+/// </summary>
+[<Fact>]
+let ``a moved volume is told in a line of its own`` () =
+    for held in [ Loudness -9.5<Fonia.dB>; Loudness 0.1<Fonia.dB>; Whereabouts { Spot.Right = -1.25; Front = 0.0; Above = 2.0 } ] do
+        Assert.Equal(Some held, held |> Submit.moving |> Submit.moved)
+
+    Assert.All([ "@@ FADE"; "@@ FADE loud"; "@@ PLACE 1 2"; "@@ PLACE 1 2 far"; "@@ PLACE 1 2 3 4"; "let fade = 1"; ""; "#load \"a.fsx\";;" ], fun line -> Assert.Equal(None, Submit.moved line))
+    Assert.Equal(Report.Reached 12, Submit.read "@@ REACH 12")
+    Assert.Equal(Report.Quiet, Submit.read "@@ REACH far")
+    Assert.Equal(Some 3, Submit.consulted "@@ ASKED 3")
+    Assert.Equal(None, Submit.consulted "@@ ASKED")
+
+/// <summary>
+/// A moved volume never passes through the compiler, so the program itself has to reach the stage the scripts play on: there is one, not a copy for each.
+/// </summary>
+[<Fact>]
+let ``a moved volume reaches the stage the scripts play on`` () =
+    use child = Compiler.started AppContext.BaseDirectory |> Diagnostics.Process.Start
+    let stage = IO.Path.Combine(AppContext.BaseDirectory, "Fandango.Stage.dll")
+
+    [ Submit.moving (Loudness -9.0<Fonia.dB>)
+      $"#r @\"{stage}\";;"
+      "Fandango.Stage.Stage.call 1;;"
+      Submit.moving (Loudness -8.0<Fonia.dB>)
+      "System.AppDomain.CurrentDomain.GetAssemblies() |> Array.filter (fun found -> found.GetName().Name = \"Fandango.Stage\") |> Array.length |> printfn \"stages %d\";;" ]
+    |> List.iter child.StandardInput.WriteLine
+
+    child.StandardInput.Close()
+    let output, errors = child.StandardOutput.ReadToEndAsync(), child.StandardError.ReadToEndAsync()
+    Assert.True(output.Wait 40000)
+    Assert.Equal("", errors.Result.Trim())
+    Assert.Equal<string list>([ "stages 1" ], output.Result.Split '\n' |> Array.map _.Trim() |> Array.filter ((<>) "") |> List.ofArray)

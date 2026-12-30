@@ -13,6 +13,10 @@ type Memory =
         Recall: unit -> Habits
         /// Adds habits to those kept.
         Keep: Habits -> unit
+        /// Reads the names in which notes were last shown.
+        Reads: unit -> Notation
+        /// Keeps the names in which notes are shown.
+        Choose: Notation -> unit
     }
 
 /// <summary>
@@ -31,33 +35,40 @@ module Memory =
     /// <summary>
     /// A memory in a file of plain lines.
     /// </summary>
-    /// <param name="path">The file. It need not be there yet.</param>
+    /// <param name="path">The file of the habits. It need not be there yet. The names of the notes are kept beside it, in notation.txt.</param>
     /// <returns>The memory.</returns>
     /// <remarks>A file that cannot be read counts as empty, and one that cannot be written is left alone: the guesses then come from the example songs and the open script.</remarks>
     /// <example><code>Memory.inFile "habits.txt"</code></example>
     let inFile path =
-        let recall () =
+        let folder = Path.GetDirectoryName(string path) |> Option.ofObj |> Option.defaultValue ""
+        let notation = Path.Combine(folder, "notation.txt")
+
+        let lines file =
             try
-                match File.Exists path with
-                | true -> File.ReadAllLines path |> Array.toList |> Habits.ofLines
-                | false -> Habits.none
+                match File.Exists file with
+                | true -> File.ReadAllLines file |> Array.toList
+                | false -> []
             with
             | :? IOException
-            | :? UnauthorizedAccessException -> Habits.none
+            | :? UnauthorizedAccessException -> []
+
+        let store file told =
+            try
+                match folder with
+                | "" -> ()
+                | folder -> Directory.CreateDirectory folder |> ignore
+
+                File.WriteAllLines(string file, List.toArray (told ()))
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> ()
+
+        let recall () = lines path |> Habits.ofLines
 
         { Recall = recall
-          Keep =
-            fun habits ->
-                try
-                    match Path.GetDirectoryName(string path) with
-                    | null
-                    | "" -> ()
-                    | folder -> Directory.CreateDirectory folder |> ignore
-
-                    File.WriteAllLines(path, recall () |> Habits.adding 1 habits |> Habits.lines)
-                with
-                | :? IOException
-                | :? UnauthorizedAccessException -> () }
+          Keep = fun habits -> store path (fun () -> recall () |> Habits.adding 1 habits |> Habits.lines)
+          Reads = fun () -> lines notation |> List.tryHead |> Option.map Notation.titled |> Option.defaultValue Notation.English
+          Choose = fun chosen -> store notation (fun () -> [ Notation.title chosen ]) }
 
     /// <summary>
     /// The memory of the person using this computer. It never leaves the computer.

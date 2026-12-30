@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="clr-namespace:Dock.Avalonia.Themes.Fluent;assembly=Dock.Avalonia.Themes.Fluent"
              x:Class="Fandango.Host.DeskApp"
+             Name="Fandango"
              RequestedThemeVariant="Default">
     <Application.Resources>
         <ResourceDictionary>

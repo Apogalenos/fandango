@@ -59,15 +59,14 @@ module Conductor =
     let first track = [ 0 .. min opening track.Bars - 1 ]
 
     /// <summary>
-    /// The bars worth preparing now: those about to sound and a stretch beyond them.
+    /// The bars worth preparing: those that have not been sent yet.
     /// </summary>
     /// <param name="show">What is on the stage.</param>
     /// <returns>Each track with its bars, the most urgent first.</returns>
     /// <remarks>A change is prepared from the bar it may land on, which is the one after the bar already sent.</remarks>
     /// <example><code>Conductor.wanted Quiet</code></example>
     let wanted show =
-        let stretch = 16
-        let ahead from track = track, [ from .. min (from + stretch) track.Bars - 1 ]
+        let ahead from track = track, [ from .. track.Bars - 1 ]
 
         match show with
         | Quiet -> []
@@ -77,6 +76,19 @@ module Conductor =
             match course.Next < change.Bars with
             | true -> [ change |> ahead course.Next; course.Track |> ahead course.Next ]
             | false -> [ change |> ahead 0; course.Track |> ahead course.Next ]
+
+    /// <summary>
+    /// The bars that are not ready yet, the nearest first.
+    /// </summary>
+    /// <param name="readiness">How ready a bar of a track is.</param>
+    /// <param name="show">What is on the stage.</param>
+    /// <returns>Each bar with its track, the most urgent first.</returns>
+    /// <remarks>They are found one at a time, as they are asked for, so that a long song costs nothing while its first bars are waited for.</remarks>
+    /// <example><code>Quiet |> Conductor.urgent (fun _ _ -> Preparing)</code></example>
+    let urgent readiness show =
+        wanted show
+        |> Seq.collect (fun (track, bars) -> bars |> Seq.map (fun bar -> track, bar))
+        |> Seq.filter (fun (track, bar) -> readiness track bar = Preparing)
 
     /// <summary>
     /// How ready several bars are together.

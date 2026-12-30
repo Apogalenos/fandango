@@ -109,7 +109,7 @@ let private playedBy playerFor shelf ask act =
 
         ignore
 
-    let face = output |> TextDesk.desk { Ask = ask; Close = ignore } { Recall = (fun () -> Habits.none); Keep = ignore } shelf "songs" (playerFor (fun score -> played := score :: !played)) (fun () -> !time) (fun tell -> tell 200)
+    let face = output |> TextDesk.desk { Ask = ask; Close = ignore } { Recall = (fun () -> Habits.none); Keep = ignore; Reads = (fun () -> Notation.English); Choose = ignore } shelf "songs" (playerFor (fun score -> played := score :: !played)) (fun () -> !time) (fun tell -> tell 200)
     use backend = new InMemoryTerminalBackend(TerminalSize(120, 34))
     use terminal = new TerminalInstance(backend)
     let app = TerminalApp(face.Root, terminal, TerminalAppOptions(HostKind = TerminalHostKind.Fullscreen, ExitGesture = Nullable TextDesk.unused))
@@ -136,7 +136,10 @@ let private shelved shelf ask act =
                 tell (Report.Began(120.0, 48000, 480000))
                 tell (Report.At 36000L)
                 tell (Report.Levels [ -6.0; -30.0; -120.0; -18.0; -41.0; -42.0 ])
+          Prepare = ignore
           Carry = ignore
+          Reach = ignore
+          Move = ignore
           Stop = ignore
           Close = ignore }
 
@@ -189,6 +192,26 @@ let ``a song is chosen from the text desk with the keys`` () =
         let shown = List.length parts - (if told.Success then int told.Groups[1].Value else 0)
         Assert.InRange(shown, 5, List.length parts)
         Assert.All(parts |> List.truncate shown, fun part -> Assert.Contains(part, screen seat)))
+
+/// <summary>
+/// A song chosen from the list is given to the player to prepare.
+/// </summary>
+[<Fact>]
+let ``a song chosen in the text desk is prepared before it is played`` () =
+    let given = ref []
+
+    let watched _ _ =
+        { Play = ignore
+          Prepare = fun score -> given := (score |> Option.map _.Body) :: !given
+          Carry = ignore
+          Reach = ignore
+          Move = ignore
+          Stop = ignore
+          Close = ignore }
+
+    playedBy watched (fst (ShelfTests.inMemory [])) silent (fun seat ->
+        lanterns seat
+        Assert.Equal(Some seat.Face.Script.Text, List.head !given))
 
 /// <summary>
 /// Escape closes the songs and changes nothing.
@@ -382,7 +405,10 @@ let private painted manner seat =
 let ``a refused note is marked and told in the text desk`` () =
     let refusing _ tell =
         { Play = fun _ -> tell (Report.Misread(4, "f#5", "did you mean fs5?"))
+          Prepare = ignore
           Carry = ignore
+          Reach = ignore
+          Move = ignore
           Stop = ignore
           Close = ignore }
 
@@ -415,7 +441,8 @@ let ``what is overhead stands above the ears in the text desk`` () =
     Assert.Equal<(int * int) list>([ ears - 4, 0 ], lines "Positional sound ")
     Assert.Equal<(int * int) list>([ ears - 3, 5 ], lines "╭─────╮")
     let marks = lines "■" |> List.countBy fst |> List.sort
-    Assert.Equal<(int * int) list>([ ears - 3, 1; ears - 2, 2; ears - 1, 4; ears, 2; ears + 1, 2 ], marks)
+    Assert.Equal<(int * int) list>([ ears - 3, 2; ears - 2, 1; ears - 1, 5; ears, 1; ears + 1, 2 ], marks)
+    Assert.Distinct(lines "■")
     let raised, across = lines "▲" |> List.exactlyOne
     Assert.Equal<(int * int) list>([ raised + 1 .. ears ] |> List.map (fun line -> line, across), lines "┆")
     Assert.True(raised < ears - 1)
@@ -449,7 +476,7 @@ let ``the voices have a needle in the text desk`` () =
 /// </summary>
 [<Fact>]
 let ``a bar of colour stands on the half line of its pitch`` () =
-    let block height = { From = 0.5; Until = 0.75; Height = height; Glow = 0.0; Seen = 1.0 }
+    let block height = { From = 0.5; Until = 0.75; Height = height; Glow = 0.0; Seen = 1.0; Called = "" }
     Assert.Equal((2, 20, 9, "▄"), block 0.0 |> TextDesk.placed 3 40)
     Assert.Equal((0, 20, 9, "▀"), block 1.0 |> TextDesk.placed 3 40)
 
@@ -702,3 +729,537 @@ let ``the text desk credits Fonia in the middle at the bottom`` () =
     seated silent (fun seat ->
         let line = (screen seat).Split '\n' |> Array.find (fun line -> line.Contains "Powered by Fonia")
         Assert.Equal(52, line.IndexOf "Powered by Fonia"))
+
+/// <summary>
+/// The text version with a song that sounds, whose player finds three notes for every volume, and what the player was asked.
+/// </summary>
+/// <param name="act">What is done with it.</param>
+let private withFader act =
+    let asked = ref []
+
+    let player note tell =
+        { Play =
+            fun score ->
+                note score
+                tell (Report.Began(120.0, 48000, 480000))
+          Prepare = ignore
+          Carry = ignore
+          Reach =
+            fun score ->
+                asked := score.Body :: !asked
+                tell (Report.Reached 3)
+          Move = fun held -> asked := WindowTests.said held :: !asked
+          Stop = ignore
+          Close = ignore }
+
+    playedBy player (fst (ShelfTests.inMemory [])) (fun _ -> async { return Overtaken }) (fun seat ->
+        seat |> write "let bass = 1 |> Part.volume -7.0<dB>"
+        seat |> press TerminalKey.Escape
+        act asked seat)
+
+/// <summary>
+/// F3 opens the window of the volume the caret stands on. The arrows move it, Enter writes it, and Escape puts back what was there.
+/// </summary>
+[<Fact>]
+let ``a volume is moved in a window with the keys`` () =
+    withFader (fun _ seat ->
+        seat |> press TerminalKey.F3
+        Assert.Contains("bass · volume", screen seat)
+        Assert.Contains("−7.0 dB", screen seat)
+        seat |> press TerminalKey.Right
+        seat |> press TerminalKey.Right
+        Assert.Contains("−6.0 dB", screen seat)
+        Assert.Contains("Part.volume -7.0<dB>", screen seat)
+        seat |> press TerminalKey.Enter
+        Assert.DoesNotContain("bass · volume", screen seat)
+        Assert.Contains("Part.volume -6.0<dB>", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Left
+        seat |> press TerminalKey.Escape
+        Assert.DoesNotContain("bass · volume", screen seat)
+        Assert.Contains("Part.volume -6.0<dB>", screen seat))
+
+/// <summary>
+/// While a song sounds the player is asked which notes the volume moves, then told every move, and given the script once the volume is kept.
+/// </summary>
+[<Fact>]
+let ``a volume that is moved is told to the player at once`` () =
+    withFader (fun asked seat ->
+        seat |> press TerminalKey.F5
+        seat |> press TerminalKey.F3
+        Assert.Equal<string list>([ "let bass = 1 |> Part.volume -1.3203125<dB>" ], !asked)
+        seat |> press TerminalKey.Up
+        Assert.Equal("fade -6.5", List.head !asked)
+        let before = List.length !seat.Played
+        seat |> press TerminalKey.Enter
+        Assert.Equal(before + 1, List.length !seat.Played)
+        Assert.Equal("let bass = 1 |> Part.volume -6.5<dB>", (List.head !seat.Played).Body))
+
+/// <summary>
+/// A click on the volume opens its window, a click in the track moves it, and a letter typed in the script closes it.
+/// </summary>
+[<Fact>]
+let ``a volume is opened and moved with the mouse`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let column, line = find "-7.0<dB>"
+        seat.Driver.Click(column + 1, line)
+        settle seat
+        Assert.Contains("bass · volume", screen seat)
+        let thumb, track = find "●─"
+        seat.Driver.Click(thumb + 6, track)
+        settle seat
+        Assert.Equal((thumb + 6, track), find "●─")
+        Assert.DoesNotContain("Part.volume -7.0<dB>", screen seat)
+        Assert.Contains("bass · volume", screen seat)
+        seat |> write "0"
+        Assert.DoesNotContain("bass · volume", screen seat))
+
+/// <summary>
+/// The text version has every number with a unit in the same window: a part of a beat is picked with the arrows and written at once, and a tempo is tapped with T.
+/// </summary>
+[<Fact>]
+let ``beats are picked and a tempo is tapped in a window of the terminal`` () =
+    withFader (fun _ seat ->
+        seat.Face.Script.Text <- "let a = tune |> Part.shift 0.5<beat>"
+        settle seat
+        seat |> press TerminalKey.F3
+        Assert.Contains("a · shift", screen seat)
+        Assert.Contains("½ beat", screen seat)
+        seat |> press TerminalKey.Right
+        Assert.Contains("Part.shift 0.75<beat>", screen seat)
+        seat |> press TerminalKey.Escape
+        Assert.Contains("Part.shift 0.5<beat>", screen seat)
+        seat.Face.Script.Text <- "let a = [ b ] |> Song.inOrder 138.0<bpm>"
+        settle seat
+        seat |> press TerminalKey.F3
+        Assert.Contains("tap the beat here, or with t", screen seat)
+        seat |> press TerminalKey.Right
+        Assert.Contains("Song.inOrder 143.0<bpm>", screen seat)
+        seat |> write "t"
+        Assert.Contains("a · tempo", screen seat)
+        Assert.Contains("Song.inOrder 143.0<bpm>", screen seat))
+
+/// <summary>
+/// The text version has the steps of a text in a window: hits are touched, strengths painted, and a roll of notes opens from the keyboard with F3.
+/// </summary>
+[<Fact>]
+let ``the steps of a text are open in a window of the terminal`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        let opens text words =
+            seat.Face.Script.Text <- text
+            settle seat
+            let column, line = find words
+            click (column, line)
+
+        opens "let a = \"x . :2 | %\" |> Hits.on hat" ". :2"
+        Assert.Contains("a · hits", screen seat)
+        Assert.Contains("bar 1 of 2", screen seat)
+        click (find "·   ■")
+        Assert.Contains("\"x x :2 | %\"", screen seat)
+        click (find " this one only")
+        click (find "■   ■   ■")
+        Assert.Contains("\". x x x | x x :2\"", screen seat)
+        seat |> press TerminalKey.Escape
+        Assert.Contains("\"x . :2 | %\"", screen seat)
+        Assert.DoesNotContain("a · hits", screen seat)
+
+        opens "let a = tune |> Part.strength \"50 70\"" "50 70"
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Up
+        Assert.Contains("Part.strength \"55 70\"", screen seat)
+        seat |> press TerminalKey.Enter
+
+        opens "let a = \"a3 . c4 .\" |> Notes.on pad" "a3 ."
+        Assert.Contains("a · note 1 of 4", screen seat)
+        click (find "whole text")
+        Assert.Contains("a · notes", screen seat)
+        seat |> press TerminalKey.Right
+        seat |> press TerminalKey.Down
+        seat |> write " "
+        settle seat
+        Assert.True((screen seat).Contains "\"a3 gs3 c4 .\"", screen seat))
+
+/// <summary>
+/// Every window of the text version has a cross in its frame, and a click on it closes the window and writes nothing.
+/// </summary>
+[<Fact>]
+let ``every window of the terminal is closed by its cross`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.tryPick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        for text, word in
+            [ "let bass = 1 |> Part.volume -7.0<dB>", "-7.0<dB>"
+              "let a = [ b ] |> Song.inOrder 138.0<bpm>", "138.0<bpm>"
+              "let a = \"a3 . c4 .\" |> Notes.on pad", "a3 ."
+              "let a = \"x . x .\" |> Hits.on hat", "x . x"
+              "let a = 1 |> Part.at Place.near", "Place.near"
+              "let a = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0)", "200.0"
+              "let a = hat |> Hits.evenly 5<hit> 16<step>", "16<step>"
+              "let page =\n    [ (a_1, pl, v51, ___), (hit, ki, ___, ___) ]\n    |> Tracker.rows 4<row/beat>", "v51" ] do
+            seat.Face.Script.Text <- text
+            settle seat
+            Assert.Equal(None, find "×")
+            let column, line = find word |> Option.get
+            click (column + 1, line)
+            Assert.True((find "×").IsSome, screen seat)
+            click (find "×" |> Option.get)
+            Assert.Equal(None, find "×")
+            Assert.Equal(text, seat.Face.Script.Text))
+
+/// <summary>
+/// Where no volume is written F3 opens nothing.
+/// </summary>
+[<Fact>]
+let ``no window opens where there is no volume`` () =
+    withFader (fun _ seat ->
+        seat |> press TerminalKey.Home
+        seat |> press TerminalKey.F3
+        Assert.DoesNotContain("bass · volume", screen seat))
+
+/// <summary>
+/// The text version has the keyboard in a window of its own: the arrows and the mouse choose the note, which is written at once, and Escape puts it back.
+/// </summary>
+[<Fact>]
+let ``a note is chosen on a keyboard in the terminal`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        let says notes = Assert.Contains($"let bass = \"{notes}\"", screen seat)
+        seat.Face.Script.Text <- "let bass = \"a1 . c2 e2\" |> Notes.on Synths.tightBass"
+        settle seat
+        seat |> press TerminalKey.F5
+        let column, line = find "a1 ."
+        click (column + 1, line)
+        Assert.Contains("bass · note 1 of 4", screen seat)
+        Assert.Contains("[a ]", screen seat)
+        let before = List.length !seat.Played
+        let left, row = find "┃c1┃"
+        click (left + 1, row)
+        says "c1 . c2 e2"
+        Assert.Contains("[c1]", screen seat)
+        Assert.Equal(before + 1, List.length !seat.Played)
+        click (left + 3, row - 2)
+        says "cs1 . c2 e2"
+        Assert.Contains("[●]", screen seat)
+        click (find "○ accent")
+        says "cs1! . c2 e2"
+        Assert.Contains("● accent", screen seat)
+        click (find "○ rest")
+        says ". . c2 e2"
+        seat |> press TerminalKey.Escape
+        says "a1 . c2 e2"
+        Assert.DoesNotContain("bass · note", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Right
+        says "as1 . c2 e2"
+        seat |> press TerminalKey.Up
+        says "as2 . c2 e2"
+        seat |> write "~"
+        settle seat
+        says "as2~ . c2 e2"
+        seat.Driver.SendRaw("!".AsSpan())
+        settle seat
+        says "as2!~ . c2 e2"
+        seat |> press TerminalKey.Enter
+        Assert.DoesNotContain("bass · note", screen seat)
+        says "as2!~ . c2 e2")
+
+/// <summary>
+/// The text version opens the same keyboard on a note of a tracker page, without the marks a cell cannot hold.
+/// </summary>
+[<Fact>]
+let ``a note of a tracker page is chosen on a keyboard in the terminal`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        let page = "let page =\n    [ (a_1, pl, v51, ___), (hit, ki, ___, ___) ]\n    |> Tracker.rows 4<row/beat>"
+        seat.Face.Script.Text <- page
+        settle seat
+        seat |> press TerminalKey.F5
+        let column, line = find "a_1,"
+        click (column + 1, line)
+        Assert.Contains("page · row 1 of 1", screen seat)
+        Assert.Contains("○ off", screen seat)
+        Assert.DoesNotContain("accent", screen seat)
+        Assert.DoesNotContain("hold", screen seat)
+        Assert.DoesNotContain("! ~", screen seat)
+        let before = List.length !seat.Played
+        let left, row = find "┃c1┃"
+        click (left + 1, row)
+        Assert.Equal(page.Replace("a_1", "c_1"), seat.Face.Script.Text)
+        Assert.Equal(before + 1, List.length !seat.Played)
+        click (find "×      ○ off")
+        Assert.Equal(page.Replace("(a_1, pl, v51, ___)", "(___, pl, ___, ___)"), seat.Face.Script.Text)
+        click (find "○ off")
+        Assert.Equal(page.Replace("(a_1, pl, v51, ___)", "(off, pl, ___, ___)"), seat.Face.Script.Text)
+        seat |> press TerminalKey.Escape
+        Assert.Equal(page, seat.Face.Script.Text))
+
+/// <summary>
+/// The text version opens the whole row of a tracker page as well: from the keyboard, or beside a note. The mouse and the keys do in it what they do in the window.
+/// </summary>
+[<Fact>]
+let ``a row of a tracker page is open in a window of the terminal`` () =
+    withFader (fun _ seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        let page = "let page =\n    [ (a_1, pl, v51, ___), (hit, ki, ___, ___)\n      (___, __, ___, ___), (___, __, ___, ___) ]\n    |> Tracker.rows 4<row/beat>"
+        seat.Face.Script.Text <- page
+        settle seat
+        seat |> press TerminalKey.F5
+        let column, line = find "a_1,"
+        click (column + 1, line)
+        click (find "▤ whole row")
+        Assert.Contains("● hit", screen seat)
+        let before = List.length !seat.Played
+        let across, down = find "│  1 "
+
+        let there sign =
+            let line = (screen seat).Split '\n' |> Array.item down
+            line.IndexOf(string sign, across), down
+
+        click (there "×")
+        Assert.Equal(page.Replace("(a_1, pl, v51, ___)", "(___, pl, ___, ___)"), seat.Face.Script.Text)
+        Assert.Equal(before + 1, List.length !seat.Played)
+        click (there "↶")
+        Assert.Equal(page, seat.Face.Script.Text)
+        seat |> press TerminalKey.Down
+        Assert.Contains("page · row", screen seat)
+        seat.Driver.SendText "z"
+        settle seat
+        Assert.Equal(page.Replace("(___, __, ___, ___), (___", "(c_1, __, ___, ___), (___"), seat.Face.Script.Text)
+        seat |> press TerminalKey.Delete
+        Assert.Equal(page, seat.Face.Script.Text)
+        seat |> press TerminalKey.Right
+        seat |> press TerminalKey.Right
+        Assert.Contains("▁▂▃▄▅▆▇█", screen seat)
+        click (find "×")
+        Assert.DoesNotContain("page · row", screen seat)
+        let column, line = find "v51"
+        click (column + 1, line)
+        Assert.Contains("▁▂▃▄▅▆▇█", screen seat)
+        seat |> press TerminalKey.Escape
+        Assert.Equal(page, seat.Face.Script.Text))
+
+/// <summary>
+/// The text version draws a curve in dots: once F3 has given it the keys the arrows move its held point and Tab takes the next one, and the mouse leads any of them.
+/// </summary>
+[<Fact>]
+let ``an envelope is led in the terminal`` () =
+    withFader (fun _ seat ->
+        let line = "let a = saw |> Synth.envelope { Attack = 0.01<s>; Decay = 0.3<s>; Sustain = 0.5; Release = 0.1<s> }"
+        seat.Face.Script.Text <- line
+        settle seat
+        let row = (screen seat).Split '\n' |> Array.findIndex _.Contains("Attack")
+        let column = ((screen seat).Split '\n' |> Array.item row).IndexOf "Attack"
+        seat.Driver.Click(column + 10, row)
+        settle seat
+        Assert.Contains("a · envelope", screen seat)
+        Assert.Contains("Attack 10", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Tab
+        Assert.Contains("Decay 300", screen seat)
+        seat |> press TerminalKey.Up
+        Assert.Contains("Sustain = 0.55", seat.Face.Script.Text)
+        seat |> press TerminalKey.Escape
+        Assert.Equal(line, seat.Face.Script.Text)
+        Assert.DoesNotContain("a · envelope", screen seat))
+
+/// <summary>
+/// The text version draws an even spread as a ring that the arrows turn, and shows a number of groove with the bar it shapes.
+/// </summary>
+[<Fact>]
+let ``a ring and a groove are shown in the terminal`` () =
+    withFader (fun _ seat ->
+        let shown words =
+            settle seat
+            let row = (screen seat).Split '\n' |> Array.findIndex _.Contains(string words)
+            let column = ((screen seat).Split '\n' |> Array.item row).IndexOf(string words)
+            seat.Driver.Click(column + 1, row)
+            settle seat
+
+        let line = "let a = hat |> Hits.evenly 5<hit> 16<step>"
+        seat.Face.Script.Text <- line
+        shown "evenly"
+        Assert.Contains("a · even spread", screen seat)
+        Assert.Contains("5 on 16", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Right
+        Assert.Equal(line + " |> Part.turn 1<step>", seat.Face.Script.Text)
+        seat |> press TerminalKey.Escape
+        Assert.Equal(line, seat.Face.Script.Text)
+        seat.Face.Script.Text <- "let a =\n    \"x x x x\" |> Hits.on hat\n    |> Part.chanceAt 3<step> 40<pct>"
+        shown "40<pct>"
+        Assert.Contains("█", screen seat)
+        Assert.Contains("░", screen seat))
+
+/// <summary>
+/// The text version shows the parts of a section and the order of the sections as blocks, and the keys move, double and take them away.
+/// </summary>
+[<Fact>]
+let ``sections are moved in the terminal`` () =
+    withFader (fun _ seat ->
+        let script =
+            "let song = [ Dawn; Noon; Dusk ] |> List.map play |> Song.inOrder 120.0<bpm>\nlet play part =\n    match part with\n    | Dawn -> [ a ] |> Bars.together 8<bar>\n    | Noon -> [ b ] |> Bars.together 4<bar>\n    | Dusk -> [ a; b ] |> Bars.together 8<bar>"
+
+        let given order = script.Replace("[ Dawn; Noon; Dusk ]", order)
+
+        let shown words =
+            settle seat
+            let row = (screen seat).Split '\n' |> Array.findIndex _.Contains(string words)
+            let column = ((screen seat).Split '\n' |> Array.item row).IndexOf(string words)
+            seat.Driver.Click(column + 1, row)
+            settle seat
+
+        seat.Face.Script.Text <- script
+        shown "Dawn; N"
+        Assert.Contains("3 sections · 20 bars", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.PageDown
+        Assert.Equal(given "[ Noon; Dawn; Dusk ]", seat.Face.Script.Text)
+        seat |> press TerminalKey.Delete
+        Assert.Equal(given "[ Noon; Dusk ]", seat.Face.Script.Text)
+        seat |> press TerminalKey.Up
+        Assert.Equal(given "[ Noon; Dawn ]", seat.Face.Script.Text)
+        seat |> press TerminalKey.Escape
+        Assert.Equal(script, seat.Face.Script.Text)
+        shown "a; b"
+        Assert.Contains("Dusk · parts together", screen seat))
+
+/// <summary>
+/// The text version shows the whole way of a path in its dome, and its other places are taken by their numbers.
+/// </summary>
+[<Fact>]
+let ``the places of a path are led in the terminal`` () =
+    withFader (fun _ seat ->
+        seat.Face.Script.Text <- "let bass = 1 |> Part.path (Path.line Place.left Place.right 4<bar>)"
+        seat.Face.Script.CaretIndex <- 0
+        settle seat
+        let lines () = (screen seat).Split '\n'
+        let row index = lines () |> Array.item index
+        let line = lines () |> Array.findIndex _.Contains("Place.left")
+        seat.Driver.Click((row line).IndexOf "Place.left" + 2, line)
+        settle seat
+        let top = lines () |> Array.findIndex _.Contains("bass · place")
+        let edge = (row top).IndexOf '┌'
+        Assert.Equal('2', row (top + 8) |> Seq.item (edge + 26))
+        seat.Driver.Click(edge + 26, top + 8)
+        settle seat
+        Assert.Equal('1', row (top + 8) |> Seq.item (edge + 6))
+        seat.Driver.Click(edge + 16, top + 10)
+        settle seat
+        Assert.StartsWith("let bass = 1 |> Part.path (Path.line Place.left (Place.at ", seat.Face.Script.Text))
+
+/// <summary>
+/// The text version has the dome in a window of its own: the mouse and the arrows lead the sound over the floor, the heights beside it and the keys for a page lift it, Tab turns the room, and it is heard as it moves.
+/// </summary>
+[<Fact>]
+let ``a place is led and lifted in a window of the terminal`` () =
+    withFader (fun asked seat ->
+        let find words =
+            (screen seat).Split '\n' |> Array.indexed |> Array.pick (fun (line, text) -> match text.IndexOf(string words) with -1 -> None | column -> Some(column, line))
+
+        let click (column, line) =
+            seat.Driver.Click(column, line)
+            settle seat
+
+        let says place = Assert.Contains($"let bass = 1 |> Part.at {place}", screen seat)
+        seat.Face.Script.Text <- "let bass = 1 |> Part.at Place.near"
+        settle seat
+        seat |> press TerminalKey.F5
+        let column, line = find "Place.near"
+        click (column + 1, line)
+        Assert.Contains("bass · place", screen seat)
+        let _, top = find "bass · place"
+        let edge = ((screen seat).Split '\n' |> Array.item top).IndexOf '┌'
+        let middle, floor = edge + 16, top + 8
+        let row = (screen seat).Split '\n' |> Array.item floor
+        Assert.Equal('▲', row[middle])
+        click (middle + 10, floor)
+        says "Place.right"
+        Assert.Equal("place 1.00 0.00 0.00", List.head !asked)
+        click (edge + 34, floor - 4)
+        Assert.Contains("m up", screen seat)
+        seat |> press TerminalKey.Escape
+        says "Place.near"
+        Assert.DoesNotContain("bass · place", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Up
+        seat |> press TerminalKey.PageUp
+        Assert.Equal("place 0.00 1.10 0.10", List.head !asked)
+        let over = screen seat
+        seat |> press TerminalKey.Tab
+        Assert.NotEqual<string>(over, screen seat)
+        Assert.Contains("0° · 1.1 m · 0.1 m up", screen seat)
+        seat |> press TerminalKey.Enter
+        Assert.Equal("let bass = 1 |> Part.at (Place.at 0.0<degree> 1.1<metre> |> Place.raised 0.1<metre>)", seat.Face.Script.Text))
+
+/// <summary>
+/// F8 changes how notes are shown in the text version: in the script, in the editors, and back. The notes are written, played and typed by their English names.
+/// </summary>
+[<Fact>]
+let ``the notation is chosen in the terminal`` () =
+    withFader (fun _ seat ->
+        let text = "let a = \"c4 . cs4 e4\" |> Notes.on pad"
+        seat.Face.Script.Text <- text
+        settle seat
+        Assert.Contains("Notation English", screen seat)
+        seat |> press TerminalKey.F8
+        seat |> press TerminalKey.Down
+        seat |> press TerminalKey.Enter
+        Assert.Contains("Notation Solfège", screen seat)
+        Assert.Contains("\"do4 . do♯4 mi4\"", screen seat)
+        let line = (screen seat).Split '\n' |> Array.findIndex _.Contains("do♯4")
+        let column = ((screen seat).Split '\n' |> Array.item line).IndexOf "do♯4"
+        seat.Driver.Click(column + 1, line)
+        settle seat
+        Assert.Contains("a · note 3 of 4", screen seat)
+        seat |> press TerminalKey.F3
+        seat |> press TerminalKey.Right
+        Assert.Contains("\"do4 . re4 mi4\"", screen seat)
+        seat |> press TerminalKey.Enter
+        seat |> press TerminalKey.F5
+        Assert.Equal("let a = \"c4 . d4 e4\" |> Notes.on pad", (List.head !seat.Played).Body)
+        seat.Face.Script.CaretIndex <- seat.Face.Script.Text.IndexOf "mi4" + 3
+        settle seat
+
+        for letter in [ " "; "g"; "4" ] do
+            seat |> write letter
+            settle seat
+
+        Assert.Contains("\"do4 . re4 mi4 sol4\"", screen seat)
+        seat |> press TerminalKey.Escape
+        seat |> press TerminalKey.F8
+        seat |> press TerminalKey.Up
+        seat |> press TerminalKey.Enter
+        Assert.Equal("let a = \"c4 . d4 e4 g4\" |> Notes.on pad", seat.Face.Script.Text))

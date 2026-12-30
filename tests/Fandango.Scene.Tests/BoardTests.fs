@@ -53,7 +53,7 @@ let private nothing =
 /// <param name="transport">Whether it sounds.</param>
 /// <param name="beat">The beat.</param>
 /// <returns>The board.</returns>
-let private board transport beat = beat |> Board.at (told transport)
+let board transport beat = beat |> Board.at (told transport)
 
 /// <summary>
 /// The bars shown are cut into shares of their width, and the lowest and highest keys touch the edges.
@@ -63,8 +63,8 @@ let ``a lane places its strikes as shares of the bars shown`` () =
     let lane = (board Playing 2.5).Lanes[1]
 
     Assert.Equal<Block list>(
-        [ { From = 0.0; Until = 0.25; Height = 0.0; Glow = 0.0; Seen = 1.0 }
-          { From = 0.25; Until = 0.5; Height = 1.0; Glow = 1.0 - 0.45 * 0.25; Seen = 1.0 } ],
+        [ { From = 0.0; Until = 0.25; Height = 0.0; Glow = 0.0; Seen = 1.0; Called = "e2" }
+          { From = 0.25; Until = 0.5; Height = 1.0; Glow = 1.0 - 0.45 * 0.25; Seen = 1.0; Called = "e3" } ],
         lane.Blocks
     )
 
@@ -88,7 +88,7 @@ let ``the bars turn like a page when the playhead has crossed them`` () =
     Assert.True(before.Head > 0.99)
     Assert.Equal((3, 1, 0.0), (after.Bar, after.Beat, after.Head))
     Assert.Equal<Block list>(
-        [ { From = 0.0; Until = 0.5; Height = 0.5; Glow = 1.0; Seen = 0.0 } ],
+        [ { From = 0.0; Until = 0.5; Height = 0.5; Glow = 1.0; Seen = 0.0; Called = "as2" } ],
         after.Lanes[1].Blocks
     )
 
@@ -415,7 +415,7 @@ let ``a part has a height and its flying notes are all shown`` () =
     Assert.True(movers |> List.forall (fun mover -> List.length mover.Trail = 5))
 
 /// <summary>
-/// The room is turned to the left by an eighth of a circle and seen from above: the front is higher on the page, to the left and smaller, what is behind is lower, to the right and larger, and what is raised stands above its own place.
+/// The room is turned to the left by thirty-two degrees and seen from above: the front is higher on the page, to the left and smaller, what is behind is lower, to the right and larger, what is on the right is further to the side than the front is and less far away, and what is raised stands above its own place.
 /// </summary>
 [<Fact>]
 let ``the room is turned to the left and seen a little from above`` () =
@@ -423,7 +423,7 @@ let ``the room is turned to the left and seen a little from above`` () =
     Assert.Equal({ Across = 0.0; Up = 0.0; Near = 1.0 }, listener)
     Assert.True(front.Up > 0.0 && behind.Up < 0.0 && front.Near < 1.0 && behind.Near > 1.0, $"{front} {behind}")
     let right = Board.seen (1.0, 0.0, 0.0)
-    Assert.True(front.Across < -0.5 && behind.Across > 0.5 && abs (front.Across + right.Across) < 1e-9 && abs (front.Up - right.Up) < 1e-9, $"{front} {right}")
+    Assert.True(front.Across < -0.4 && behind.Across > 0.4 && right.Across > 1.5 * abs front.Across && right.Up > 0.0 && front.Up > 1.5 * right.Up, $"{front} {right}")
     let ears, raised = Board.seen (0.5, 0.5, 0.0), Board.seen (0.5, 0.5, 0.7)
     Assert.True(raised.Up > ears.Up + 0.6 && abs (raised.Across - ears.Across) < 0.05, $"{ears} {raised}")
 

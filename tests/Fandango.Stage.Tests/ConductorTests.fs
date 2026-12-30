@@ -56,6 +56,24 @@ let ``a song starts once its first two bars are ready`` () =
     Assert.Equal<int list>([ 0 ], Conductor.first (track 1.0 1))
 
 /// <summary>
+/// The bars that are not ready are worked on in the order they sound in, to the end of the song. A change goes before the song that sounds.
+/// </summary>
+[<Fact>]
+let ``the bar that sounds next is prepared before those after it`` () =
+    let song = track 1.0 40
+    let from bar = Running({ late with Track = song; Next = bar }, None)
+    let except known _track bar = if List.contains bar known then Fit else Preparing
+    let bars readiness show = show |> Conductor.urgent readiness |> Seq.map snd |> List.ofSeq
+    Assert.Equal<int list>([ 0..39 ], Quiet |> Conductor.given song |> bars (except []))
+    Assert.Equal<int list>([ 6..39 ], from 6 |> bars (except []))
+    Assert.Equal<int list>(6 :: [ 8..39 ], from 6 |> bars (except [ 7 ]))
+    Assert.Equal<int list>([ 39 ], from 6 |> bars (except [ 6..38 ]))
+    Assert.Empty(from 6 |> bars ready)
+    Assert.Empty(Quiet |> bars (except []))
+    let changed = Running({ late with Track = song; Next = 6 }, Some change) |> Conductor.urgent (except (1 :: 3 :: [ 8..39 ]))
+    Assert.Equal<(float * int) list>([ change.Pace, 0; change.Pace, 2; song.Pace, 6; song.Pace, 7 ], changed |> Seq.map (fun (track, bar) -> track.Pace, bar) |> List.ofSeq)
+
+/// <summary>
 /// The third bar starts at sample 202400, and half a second before it is 178400.
 /// </summary>
 [<Fact>]

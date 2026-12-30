@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <FoniaFrom Condition="'$(FoniaFrom)' == ''">Package</FoniaFrom>
-    <FoniaVersion Condition="'$(FoniaVersion)' == ''">1.0.0-beta.3</FoniaVersion>
+    <FoniaVersion Condition="'$(FoniaVersion)' == ''">1.0.0-beta.4</FoniaVersion>
     <FoniaCheckout Condition="'$(FoniaCheckout)' == ''">$(HOME)/Documents/Projects/Fonia</FoniaCheckout>
   </PropertyGroup>
   <ItemGroup Condition="'$(UsesFonia)' == 'true' And '$(FoniaFrom)' == 'Package'">

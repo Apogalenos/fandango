@@ -48,7 +48,7 @@ let ``a seated canon has a column for each part`` () =
 /// What an example strikes is told under the part and the section that strike it.
 /// </summary>
 let ``a strike is told under its part in its section`` () =
-    Assert.Equal(8, List.length Desk.samples)
+    Assert.Equal(9, List.length Desk.samples)
     let voices = Submit.voices (Desk.choose "Magnet Weather").Arrangement.Text
     let struck from until =
         Hearing.told "Magnet Weather"
@@ -64,3 +64,27 @@ let ``a strike is told under its part in its section`` () =
     Assert.Equal<Set<string>>(set [ "four"; "claps"; "offbeats"; "sixteenths"; "ground"; "body"; "acid" ], struck 64.0 128.0)
     Assert.Equal<Set<string>>(set [ "breath"; "pad"; "melody"; "answer"; "farAnswer" ], struck 128.0 192.0)
     Assert.True(Hearing.told "Nothing like it" |> Option.isNone)
+
+/// <summary>
+/// The birthday song names what it plays in the waltz, in the dance and in the last phrase, whose bars are chosen from the waltz.
+/// </summary>
+[<Fact>]
+let ``the birthday song names its parts from the waltz to the last phrase`` () =
+    let voices = Submit.voices (Desk.choose "Happy Birthday").Arrangement.Text
+
+    let struck first last =
+        Hearing.told "Happy Birthday"
+        |> Option.map snd
+        |> Option.defaultValue []
+        |> List.choose (function
+            | Note(voice, begins, _, _)
+            | Hit(voice, begins, _) when begins >= 4.0 * first && begins < 4.0 * last -> Some(Submit.named voices voice)
+            | _ -> None)
+        |> set
+
+    Assert.Equal<Set<string>>(set [ "upbeat" ], struck 0.0 1.0)
+    Assert.Equal<Set<string>>(set [ "waltz"; "left" ], struck 1.0 9.0)
+    Assert.Equal<Set<string>>(set [ "waltz"; "left"; "strings"; "cello"; "flute" ], struck 9.0 16.0)
+    Assert.Equal<Set<string>>(set [ "wish"; "held"; "candles"; "acid" ], struck 16.0 20.0)
+    Assert.Equal<Set<string>>(set [ "four"; "offbeats"; "body"; "acid" ], struck 20.0 28.0)
+    Assert.Equal<Set<string>>(set [ "waltz"; "left"; "cello"; "flute" ], struck 64.0 68.0)

@@ -3,3 +3,5 @@
 src/Fandango.Playing/Cell.fs the one cell that keeps the session between two evaluations: a ref swapped by compare-and-exchange (Atom.swap), confined to this file, read and moved only through the Cell port and the home pointer; no other mutation in the component
 src/Fandango.Host/Desktop.fs # the window Avalonia opens: its title, size and content, and the theme variant, are properties of the objects Avalonia requires
 src/Fandango.Host/TextDesk.fs # the terminal face: what it keeps between two frames is one State the library watches to draw again, written on the frame's own thread only, and the text, caret, size and style are properties of the objects the library requires
+src/Fandango.Host/Lever.fs # the fader over the script: the picture it shows, its place in the page and whether an event was taken are properties of the objects Avalonia requires
+src/Fandango.Stage/Stage.fs # the priority of the thread that prepares a bar in the background: a property .NET offers no other way to a thread of its pool, which gives the thread its usual priority back afterwards; no value is changed

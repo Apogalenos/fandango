@@ -413,11 +413,13 @@ module Script =
     /// The whole number an argument begins with.
     /// </summary>
     /// <param name="placed">The arguments.</param>
-    /// <returns>The first number among them, or one.</returns>
+    /// <returns>The first number among them, or one. One too, for a number longer than any song.</returns>
     let private counted placed =
         placed
         |> List.tryPick digits
-        |> Option.map (Seq.takeWhile Char.IsDigit >> Seq.toArray >> String >> int)
+        |> Option.map (Seq.takeWhile Char.IsDigit >> Seq.toArray >> String)
+        |> Option.filter (fun number -> String.length number <= 6)
+        |> Option.map int
         |> Option.defaultValue 1
 
     /// <summary>

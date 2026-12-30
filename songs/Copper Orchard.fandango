@@ -89,12 +89,12 @@ let orchard =
     |> Tracker.rows 4<row/beat>
 
 let picked = orchard |> Tracker.channel 1<ch> |> Part.volume -6.5<dB>
-let echo = orchard |> Tracker.channel 1<ch> |> Part.shift 0.75<beat> |> Part.volume -14.0<dB>
-let bubbles volume = orchard |> Tracker.channel 2<ch> |> Part.volume volume
+let echo = orchard |> Tracker.channel 1<ch> |> Part.shift 0.75<beat> |> Part.volume -14.0<dB> |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.25<beat>
+let bubbles volume = orchard |> Tracker.channel 2<ch> |> Part.volume volume |> Part.path (Path.round Place.near 8<bar>)
 let root = orchard |> Tracker.channel 3<ch> |> Part.volume -5.5<dB>
 let four = orchard |> Tracker.channel 4<ch> |> Part.volume -13.5<dB>
-let claps = orchard |> Tracker.channel 5<ch> |> Part.volume -17.0<dB>
-let shimmer = orchard |> Tracker.channel 6<ch> |> Part.swing 56<pct> |> Part.volume -16.0<dB>
+let claps = orchard |> Tracker.channel 5<ch> |> Part.volume -17.0<dB> |> Part.at Place.behindAbove
+let shimmer = orchard |> Tracker.channel 6<ch> |> Part.swing 56<pct> |> Part.volume -16.0<dB> |> Part.placeEach [ Place.left; Place.right ] |> Part.glide 0.5<beat>
 
 let hands =
     [ (off, __, ___, ___), (off, __, ___, ___), (b_2, pi, v35, ___)
@@ -233,14 +233,14 @@ let evening =
     |> Tracker.rows 4<row/beat>
 
 let tune = evening |> Tracker.channel 1<ch> |> Part.volume -4.0<dB>
-let behind = evening |> Tracker.channel 1<ch> |> Part.shift 1.5<beat> |> Part.volume -12.5<dB>
-let low volume = evening |> Tracker.channel 2<ch> |> Part.volume volume
+let behind = evening |> Tracker.channel 1<ch> |> Part.shift 1.5<beat> |> Part.volume -12.5<dB> |> Part.at Place.behind
+let low volume = evening |> Tracker.channel 2<ch> |> Part.volume volume |> Part.at Place.left
 let middle volume = evening |> Tracker.channel 3<ch> |> Part.volume volume
-let high volume = evening |> Tracker.channel 4<ch> |> Part.volume volume
+let high volume = evening |> Tracker.channel 4<ch> |> Part.volume volume |> Part.at Place.right
 
-let air = "x | . | . | . | . | . | . | ." |> Hits.on Synths.air |> Part.volume -12.0<dB>
-let swell = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -14.0<dB>
-let patter = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "15 20 25 30 | 30 35 40 45 | 45 50 55 60 | 60 70 80 90" |> Part.volume -14.0<dB>
+let air = "x | . | . | . | . | . | . | ." |> Hits.on Synths.air |> Part.volume -12.0<dB> |> Part.path (Path.round Place.left 8<bar>)
+let swell = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -14.0<dB> |> Part.path (Path.line Place.far Place.behindAbove 4<bar> |> Path.speedingUp)
+let patter = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "15 20 25 30 | 30 35 40 45 | 45 50 55 60 | 60 70 80 90" |> Part.volume -14.0<dB> |> Part.path (Path.round Place.left 2<bar>)
 
 type Hour =
     | Dusk

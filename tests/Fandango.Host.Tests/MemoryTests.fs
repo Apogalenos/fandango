@@ -46,7 +46,7 @@ let ``a memory that cannot be reached counts as empty`` () =
 /// </summary>
 [<Fact>]
 let ``only what the person wrote is learnt`` () =
-    let pupil = Pupil.taughtBy { Recall = (fun () -> Habits.none); Keep = ignore }
+    let pupil = Pupil.taughtBy { Recall = (fun () -> Habits.none); Keep = ignore; Reads = (fun () -> Notation.English); Choose = ignore }
     let song = "let hat = Synth.saw Port.pitch\nlet hats = \"x . x .\" |> Hits.on hat"
     let pupil, fresh = pupil |> Pupil.opened song |> Pupil.played song
     Assert.Equal<Habits>(Habits.none, fresh)
@@ -54,3 +54,14 @@ let ``only what the person wrote is learnt`` () =
     Assert.Equal<Map<string, int>>(Map [ "60<pct>", 1 ], fresh |> Habits.after (Cue.Given "Part.swing"))
     let _, fresh = pupil |> Pupil.played (song + " |> Part.swing 60<pct>")
     Assert.Equal<Habits>(Habits.none, fresh)
+
+/// <summary>
+/// The names of the notes are kept beside the habits. They are the English ones until others are chosen, and where nothing can be read.
+/// </summary>
+[<Fact>]
+let ``the notation is kept between two sessions`` () =
+    withFile (fun path ->
+        Assert.Equal(Notation.English, (Memory.inFile path).Reads())
+        (Memory.inFile path).Choose Notation.Solfège
+        Assert.Equal(Notation.Solfège, (Memory.inFile path).Reads())
+        Assert.Equal<Habits>(Habits.none, (Memory.inFile path).Recall()))

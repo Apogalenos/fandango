@@ -4,6 +4,7 @@
     <SampleSong Include="$(MSBuildThisFileDirectory)Seven Lanterns Down.fandango" Module="SevenLanternsDown" />
     <SampleSong Include="$(MSBuildThisFileDirectory)Copper Orchard.fandango" Module="CopperOrchard" />
     <SampleSong Include="$(MSBuildThisFileDirectory)Salt Arithmetic.fandango" Module="SaltArithmetic" />
+    <SampleSong Include="$(MSBuildThisFileDirectory)Happy Birthday.fandango" Module="HappyBirthday" />
     <SampleSong Include="$(MSBuildThisFileDirectory)Little Acid.fandango" Module="LittleAcid" />
     <SampleSong Include="$(MSBuildThisFileDirectory)Little Arpeggio.fandango" Module="LittleArpeggio" />
     <SampleSong Include="$(MSBuildThisFileDirectory)Little Anthem.fandango" Module="LittleAnthem" />

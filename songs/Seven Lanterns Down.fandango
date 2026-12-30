@@ -17,16 +17,16 @@ let wire =
     |> Synth.level 0.3
 
 let four = "x :4" |> Hits.on kick |> Part.volume -14.0<dB>
-let gallop = "x . x x x . x x x . x x x . x x" |> Hits.on Synths.hat |> Part.strength "30 30 85 45 :4" |> Part.volume -18.0<dB>
-let rattle = Synths.snare |> Hits.evenly 5<hit> 16<step> |> Part.turn 2<step> |> Part.strength "35 35 60 40 :4" |> Part.volume -17.0<dB>
-let crack = ". . . . x . . . . . . . x . . x" |> Hits.on Synths.snare |> Part.volume -14.5<dB>
+let gallop = "x . x x x . x x x . x x x . x x" |> Hits.on Synths.hat |> Part.strength "30 30 85 45 :4" |> Part.volume -18.0<dB> |> Part.path (Path.round Place.left 2<bar>)
+let rattle = Synths.snare |> Hits.evenly 5<hit> 16<step> |> Part.turn 2<step> |> Part.strength "35 35 60 40 :4" |> Part.volume -17.0<dB> |> Part.placeEach [ Place.left; Place.near; Place.right; Place.behind; Place.behindAbove ]
+let crack = ". . . . x . . . . . . . x . . x" |> Hits.on Synths.snare |> Part.volume -14.5<dB> |> Part.at Place.behindAbove
 
 let seven =
     "d2! . d2 ds2 . d2 d3 . d2 f2! . ds2 d2 . c3 d2 . a2 gs2! . d2 ds2 . d3 d2 . f2 ds2"
     |> Notes.over 7<beat> wire
 
-let lanterns sweep = seven |> Part.steer Port.cutoff sweep |> Part.volume -5.5<dB>
-let follower sweep = lanterns sweep |> Part.shift 0.75<beat> |> Part.volume -10.5<dB>
+let lanterns sweep = seven |> Part.steer Port.cutoff sweep |> Part.volume -5.5<dB> |> Part.path (Path.round (Place.at 0.0<degree> 1.3<metre>) 7<bar>)
+let follower sweep = lanterns sweep |> Part.shift 0.75<beat> |> Part.volume -10.5<dB> |> Part.path (Path.round Place.behind 7<bar> |> Path.backwards)
 
 let floor =
     ". d1 d1 . d1 d1 . d1 . d1 d1 . d1 . ds1 d1 | . d1 d1 . d1 d1 . d1 . f1 f1 . ds1 . ds1 c1"
@@ -38,17 +38,19 @@ let stabs =
     ". . . d4+f4+gs4 . . . . . . d4+f4+gs4 . . . . . | . . . . . . d4+f4+gs4 . . . . . . . . ."
     |> Notes.on Synths.organ
     |> Part.volume -3.5<dB>
+    |> Part.placeEach [ Place.at 300.0<degree> 1.0<metre>; Place.at 60.0<degree> 1.0<metre> ]
 
-let fog = "d3+a3+f4 | d3+gs3+f4 | ds3+g3+ds4 | c3+g3+e4" |> Notes.on Synths.bloomPad |> Part.volume -7.0<dB>
+let fog = "d3+a3+f4 | d3+gs3+f4 | ds3+g3+ds4 | c3+g3+e4" |> Notes.on Synths.bloomPad |> Part.volume -7.0<dB> |> Part.path (Path.round Place.right 12<bar> |> Path.backwards)
 
 let bells =
     "d5 . . a5 . . gs5 . . f5 . . ds5 . . . | . . d5 . . c5 . . ds5 . . . a4 . . ."
     |> Notes.on Synths.singingPluck
     |> Part.strength "70 45 60 40 | 55 40 65 35"
     |> Part.volume -3.0<dB>
+    |> Part.launch Place.near (Place.near |> Place.raised 2.0<metre>) 2.0<beat>
 
-let climb = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "20 25 30 35 | 40 45 50 55 | 55 60 65 70 | 70 80 90 100" |> Part.volume -12.0<dB>
-let siren = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -10.0<dB>
+let climb = "x :4 | % | x :8 | x :16" |> Hits.on Synths.snare |> Part.strength "20 25 30 35 | 40 45 50 55 | 55 60 65 70 | 70 80 90 100" |> Part.volume -12.0<dB> |> Part.path (Path.round Place.behind 2<bar> |> Path.speedingUp)
+let siren = "x | . | . | ." |> Hits.on Synths.riser |> Part.volume -10.0<dB> |> Part.path (Path.line Place.far Place.near 4<bar> |> Path.speedingUp)
 
 type Stair =
     | First

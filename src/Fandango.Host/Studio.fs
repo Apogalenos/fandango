@@ -419,6 +419,7 @@ module Studio =
             { studio with
                 Peaks = (now, peaks) :: (studio.Peaks |> List.filter (fun (at, _) -> now - at < 2.5)) }
         | Report.Voices sounding -> studio |> weighed now sounding
+        | Report.Reached _ -> studio
         | Report.Failed reason -> studio |> refused None reason
         | Report.Misread(character, token, reason) -> studio |> refused (Some(character, token)) reason
         | Report.Ended ->

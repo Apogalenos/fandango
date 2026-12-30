@@ -3,6 +3,8 @@
   <Import Project="../../songs/Songs.targets" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyTitle>Fandango</AssemblyTitle>
+    <Product>Fandango</Product>
     <ApplicationIcon>../../assets/logo/fandango.ico</ApplicationIcon>
     <IsPackable>false</IsPackable>
     <Description>The window that hosts the session: the script, the parts moving beside it, the room and what there is to say. Play sounds the script. It is not the library.</Description>
@@ -36,8 +38,8 @@
     <AvaloniaResource Include="../../assets/logo/fandango-128.png">
       <Link>Assets/fandango-128.png</Link>
     </AvaloniaResource>
-    <AvaloniaResource Include="../../assets/logo/fonia-128.png">
-      <Link>Assets/fonia-128.png</Link>
+    <AvaloniaResource Include="../../assets/logo/fonia-name-256.png">
+      <Link>Assets/fonia-name-256.png</Link>
     </AvaloniaResource>
     <AvaloniaResource Include="../../assets/fonts/D2CodingLigatureNerdFontMono-Regular.ttf">
       <Link>Assets/D2CodingLigatureNerdFontMono-Regular.ttf</Link>
@@ -52,6 +54,7 @@
     <Compile Include="$(BaseIntermediateOutputPath)songs/SevenLanternsDown.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/CopperOrchard.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/SaltArithmetic.fs" />
+    <Compile Include="$(BaseIntermediateOutputPath)songs/HappyBirthday.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAcid.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleArpeggio.fs" />
     <Compile Include="$(BaseIntermediateOutputPath)songs/LittleAnthem.fs" />
@@ -69,7 +72,23 @@
     <Compile Include="Loudspeakers.fs" />
     <Compile Include="Follow.fs" />
     <Compile Include="Studio.fs" />
+    <Compile Include="Grip.fs" />
+    <Compile Include="Hand.fs" />
+    <Compile Include="Glass.fs" />
     <Compile Include="Page.fs" />
+    <Compile Include="Icon.fs" />
+    <Compile Include="Slab.fs" />
+    <Compile Include="Faceplate.fs" />
+    <Compile Include="Keyplate.fs" />
+    <Compile Include="Domeplate.fs" />
+    <Compile Include="Rollplate.fs" />
+    <Compile Include="Dialplate.fs" />
+    <Compile Include="Gridplate.fs" />
+    <Compile Include="Curveplate.fs" />
+    <Compile Include="Ringplate.fs" />
+    <Compile Include="Suiteplate.fs" />
+    <Compile Include="Lever.fs" />
+    <Compile Include="Engraving.fs" />
     <Compile Include="Desktop.fs" />
     <Compile Include="TextDesk.fs" />
     <Compile Include="Program.fs" />

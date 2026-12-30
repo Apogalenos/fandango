@@ -256,7 +256,7 @@ let arrange moment =
 
 `Song.toWav` returns `Ok ()`, or every mistake it found, together.
 
-Four whole songs are in [`songs`](songs/): Magnet Weather, Seven Lanterns Down, Copper Orchard and Salt Arithmetic. Four small ones to change and learn from are beside them: Little Acid, Little Arpeggio, Little Anthem and Little Dancefloor.
+Five whole songs are in [`songs`](songs/): Magnet Weather, Seven Lanterns Down, Copper Orchard, Salt Arithmetic and Happy Birthday, which begins as a waltz and turns into acid trance. Four small ones to change and learn from are beside them: Little Acid, Little Arpeggio, Little Anthem and Little Dancefloor.
 
 ## Licence
 

@@ -25,7 +25,19 @@
     <Compile Include="Foresight.fs" />
     <Compile Include="Motion.fs" />
     <Compile Include="Board.fs" />
+    <Compile Include="Dome.fs" />
     <Compile Include="Syntax.fs" />
     <Compile Include="Cells.fs" />
+    <Compile Include="Notation.fs" />
+    <Compile Include="Fader.fs" />
+    <Compile Include="Curve.fs" />
+    <Compile Include="Verse.fs" />
+    <Compile Include="Groove.fs" />
+    <Compile Include="Suite.fs" />
+    <Compile Include="Key.fs" />
+    <Compile Include="Grid.fs" />
+    <Compile Include="Roll.fs" />
+    <Compile Include="Route.fs" />
+    <Compile Include="Perch.fs" />
   </ItemGroup>
 </Project>

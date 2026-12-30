@@ -10,6 +10,7 @@ type Offering =
     | Songs
     | Files
     | Answers
+    | Notations
     | Steps
 
 /// <summary>
@@ -72,6 +73,16 @@ type Change =
     | Moved
 
 module Menu =
+
+    /// <summary>
+    /// A menu whose rows show their notes by the names of a system. What a row writes stays in English.
+    /// </summary>
+    /// <param name="notation">The system.</param>
+    /// <param name="menu">The menu.</param>
+    /// <returns>The menu.</returns>
+    /// <example><code>menu |> Menu.told Notation.Solfège</code></example>
+    let told notation menu =
+        { menu with Rows = menu.Rows |> List.map (fun row -> { row with Shown = Notation.told notation row.Shown }) }
 
     /// <summary>
     /// A menu over rows, its first row chosen. The keys choose in it at once, but for the steps of a script.
@@ -215,7 +226,8 @@ module Menu =
         | Steps, false
         | Songs, _
         | Files, _
-        | Answers, _ -> ""
+        | Answers, _
+        | Notations, _ -> ""
 
     /// <summary>
     /// The text and the caret once a row is taken.

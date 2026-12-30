@@ -92,7 +92,7 @@ module TextDesk =
 
     let private powered = "Powered by Fonia"
 
-    let private keys = "F5 play  F6 stop  F2 songs  Ctrl+O open  Ctrl+S save  Tab accept  Ctrl+Q leave"
+    let private keys = "F5 play  F6 stop  F2 songs  F3 edit  F8 notation  Ctrl+O open  Ctrl+S save  Tab accept  Ctrl+Q leave"
 
     /// <summary>
     /// A paint in the terminal's own colours, which follow its light or dark theme.
@@ -131,9 +131,29 @@ module TextDesk =
     /// <param name="text">The text.</param>
     /// <returns>The text.</returns>
     let private cut wide text =
-        match String.length text <= max 1 wide with
+        match Notation.columns text <= max 1 wide with
         | true -> text
-        | false -> text.Substring(0, max 0 (wide - 1)) + "…"
+        | false ->
+            let long = [ String.length text - 1 .. -1 .. 0 ] |> List.tryFind (fun long -> Notation.columns (text.Substring(0, long)) < wide) |> Option.defaultValue 0
+            text.Substring(0, long) + "…"
+
+    /// <summary>
+    /// A text with room after it.
+    /// </summary>
+    /// <param name="wide">The columns it is to take.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The text. One that takes more stays as it is.</returns>
+    let private filled wide text =
+        text + String(' ', max 0 (wide - Notation.columns text))
+
+    /// <summary>
+    /// A text with room on both sides of it.
+    /// </summary>
+    /// <param name="wide">The columns it is to take.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, in the middle.</returns>
+    let private middled wide text =
+        String(' ', max 0 ((wide - Notation.columns text) / 2)) + text |> filled wide
 
     /// <summary>
     /// How many lines one lane takes.
@@ -174,15 +194,23 @@ module TextDesk =
     /// <param name="gap">The empty lines after it.</param>
     /// <param name="head">The playhead, as a share of the lane.</param>
     /// <param name="index">The place of the lane, from nought.</param>
+    /// <param name="played">What the part plays.</param>
     /// <returns>The strokes, in the order they are drawn.</returns>
-    let private lane columns lines gap head index { Lane.Name = name; Blocks = blocks; Entered = entered } =
+    let private lane columns lines gap head index played =
+        let { Lane.Name = name; Blocks = blocks; Entered = entered } = played
         let top = 1 + index * (lines + gap)
         let colour = colours[index % List.length colours]
         let upright at paint text = [ for line in top .. top + lines - 1 -> stroke (names + at) line paint text ]
 
         let known = name.Substring(0, int (round (entered * float name.Length)))
 
-        stroke 1 (top + (lines - 1) / 2) Plain (cut (names - 2) known) :: upright (columns / 2) Quiet "┊"
+        let sounding =
+            match lines > 1, Board.sounded played with
+            | false, _
+            | _, "" -> []
+            | true, notes -> [ stroke 1 (top + (lines - 1) / 2 + 1) (Inked colour) (cut (names - 2) notes) ]
+
+        sounding @ stroke 1 (top + (lines - 1) / 2) Plain (cut (names - 2) known) :: upright (columns / 2) Quiet "┊"
         @ (blocks
            |> List.map (fun block ->
                let line, from, long, half = placed lines columns block
@@ -553,7 +581,7 @@ module TextDesk =
     /// <example><code>menu |> TextDesk.listed 100 30 1 0</code></example>
     let listed wide high across down menu =
         let rows = menu |> Menu.seen 8
-        let long = rows |> List.map (fun (row, _) -> String.length row.Shown) |> List.max |> min 40
+        let long = rows |> List.map (fun (row, _) -> Notation.columns row.Shown) |> List.max |> min 40
         let left = min across (wide - long - 4) |> max 0
 
         let top =
@@ -573,10 +601,1066 @@ module TextDesk =
                       | false -> Plain
 
                   [ stroke left (top + index + 1) Plain "│"
-                    stroke (left + 1) (top + index + 1) paint (" " + (cut long row.Shown).PadRight long + " ")
+                    stroke (left + 1) (top + index + 1) paint (" " + filled long (cut long row.Shown) + " ")
                     stroke (left + long + 3) (top + index + 1) Plain "│" ])
               |> List.concat
           stroke left (top + List.length rows + 1) Plain (line ("└", "┘")) ]
+
+    let faderWide = 46
+
+    /// <summary>
+    /// What a fader shows inside its window: its volume, the track with the thumb on it, and the marks.
+    /// </summary>
+    /// <param name="wide">The columns.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="said">What is said beside the volume.</param>
+    /// <param name="fader">The fader.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>fader |> TextDesk.fader 46 5 ""</code></example>
+    let fader wide colour said fader =
+        let column value = (fader |> Fader.along value) * float (wide - 1) |> round |> int
+        let thumb = column fader.Stands
+        let volume = Fader.shown fader
+
+        [ stroke 0 0 Quiet said
+          stroke (wide - String.length volume) 0 Strong volume
+          stroke 0 1 (Inked colour) (String('━', thumb))
+          stroke (thumb + 1) 1 Quiet (String('─', wide - thumb - 1))
+          stroke thumb 1 (Inked colour) "●" ]
+        @ (fader.Gauge.Marks
+           |> List.map (fun mark ->
+               let words = fader |> Fader.marked mark
+
+               stroke (column mark - String.length words / 2 |> max 0 |> min (wide - String.length words)) 2 Quiet words))
+
+    let keyboardWide = 43
+
+    /// <summary>
+    /// The pads under the keys, which are others in a cell of a tracker page than in a text.
+    /// </summary>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>What each does, its column, and what stands on it.</returns>
+    let private pads key =
+        match key.Stave with
+        | InText -> [ Lower, 0, "‹"; Higher, 2, "›"; Accent, 6, "accent"; Rest, 17, "rest"; Shorter, 26, "−"; Longer, 41, "+" ]
+        | InCell _ -> [ Lower, 0, "‹"; Higher, 2, "›"; Clear, 7, "×"; Rest, 14, "off" ]
+
+    /// <summary>
+    /// The pads of the second line under the keys, which only a note of a text has.
+    /// </summary>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>What each does, its column, and what stands on it.</returns>
+    let private choices key =
+        [ Chord, 0, "chord"; Single, 9, "this one only" ] |> List.filter (fun (touch, _, _) -> key |> Key.takes touch)
+
+    let private whole = "▤ whole row"
+
+    let private text = "▤ whole text"
+
+    /// <summary>
+    /// Two octaves of keys, on the lines one to three.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ringing">The keys its part has just struck.</param>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>The strokes.</returns>
+    /// <remarks>The key that is down stands in brackets, so that nothing is told by colour alone.</remarks>
+    let private octaves notation colour ringing key =
+        let sight = Key.sight key
+        let down number = key.Stands |> Option.exists (fun down -> down.Number = number) || key.Fellows |> List.exists (fun down -> down.Number = number)
+        let beneath = Key.beneath key
+
+        let paint usual number =
+            match down number, List.contains number ringing || List.contains number beneath with
+            | true, _ -> Inked colour
+            | false, true -> Struck colour
+            | false, false -> usual
+
+        [ for wall in [ 0; 9; 21; 30; 42 ] do
+              for row in 1..2 do
+                  stroke wall row Quiet "┃"
+
+          for wall in 0..14 do
+              stroke (3 * wall) 3 Quiet "┃"
+
+          for number, black, middle in sight do
+              let at = int (3.0 * middle)
+
+              match black, down number with
+              | true, true ->
+                  stroke (at - 1) 1 (paint Plain number) "▐█▌"
+                  stroke (at - 1) 2 (paint Plain number) "[●]"
+              | true, false ->
+                  stroke (at - 1) 1 (paint Plain number) "▐█▌"
+                  stroke (at - 1) 2 (paint Plain number) "▐█▌"
+              | false, chosen ->
+                  let letter = number |> Notation.key notation
+
+                  let words =
+                      match number % 12, number |> Notation.pitch notation with
+                      | 0, whole when Notation.columns whole <= 2 -> whole
+                      | _, _ when Notation.columns letter > 2 -> letter.Substring(0, 2)
+                      | _, _ -> letter
+
+                  match chosen with
+                  | true ->
+                      stroke (at - 1) 3 (paint Plain number) ("[" + filled 2 words)
+                      stroke (at + 2) 3 (paint Plain number) "]"
+                  | false -> stroke at 3 (paint Plain number) words ]
+
+    /// <summary>
+    /// What a keyboard shows inside its window: the note, two octaves of keys, and what else can be touched.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ringing">The keys its part has just struck.</param>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>key |> TextDesk.keyboard Notation.English 5 []</code></example>
+    let keyboard notation colour ringing key =
+        let name = key |> Key.shown |> Notation.told notation
+
+        let button chosen =
+            match chosen with
+            | true -> "● "
+            | false -> "○ "
+
+        [ stroke 0 0 Quiet (Key.told key)
+          stroke (keyboardWide - Notation.columns name) 0 Strong name
+          yield! octaves notation colour ringing key
+
+          for touch, column, words in pads key do
+              match touch with
+              | Accent -> stroke column 4 Plain (button (key.Stands |> Option.exists _.Accented) + words)
+              | Rest -> stroke column 4 Plain (button (key.Stands.IsNone && (key.Silence = "." || key.Silence = "off")) + words)
+              | Clear -> stroke column 4 (Inked colour) words
+              | Press _
+              | Chord
+              | Single
+              | Lower
+              | Higher
+              | Shorter
+              | Longer -> stroke column 4 Plain words
+
+          for touch, column, words in choices key do
+              stroke column 5 Plain (button (touch = Chord && key.Together || touch = Single && key.Alone) + words)
+
+          match key |> Key.takes Longer with
+          | true ->
+              stroke (keyboardWide - String.length text) 5 (Inked colour) text
+              stroke 30 4 Quiet ("hold " + (key.Stands |> Option.map (_.Held >> string) |> Option.defaultValue "0"))
+          | false -> stroke (keyboardWide - String.length whole) 4 (Inked colour) whole ]
+
+    /// <summary>
+    /// Whether a character of the window of a keyboard opens the whole row of a tracker page, or the whole text.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>True there.</returns>
+    /// <example><code>key |> TextDesk.edged 36 4</code></example>
+    let edged column row key =
+        match key |> Key.takes Clear with
+        | true -> row = 4 && column >= keyboardWide - String.length whole
+        | false -> row = 5 && column >= keyboardWide - String.length text
+
+    /// <summary>
+    /// What stands at a character of the window of a keyboard.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="key">The keyboard.</param>
+    /// <returns>What is touched there, or nothing.</returns>
+    /// <example><code>key |> TextDesk.fingered 4 3</code></example>
+    let fingered column row key =
+        let white = key |> Key.under ((float column - 0.5) / 3.0 |> max 0.1) 0.9 |> Option.map Press
+
+        match row with
+        | 1
+        | 2 ->
+            Key.sight key
+            |> List.tryPick (fun (number, black, middle) ->
+                match black && abs (column - int (3.0 * middle)) <= 1 with
+                | true -> Some(Press number)
+                | false -> None)
+            |> Option.orElse white
+        | 3 -> white
+        | 4 ->
+            pads key
+            |> List.tryPick (fun (touch, from, words) ->
+                match touch, column - from with
+                | (Accent | Rest), off when off >= 0 && off < String.length words + 2 -> Some touch
+                | (Lower | Higher | Shorter | Longer | Clear), 0 -> Some touch
+                | _, _ -> None)
+        | 5 ->
+            choices key
+            |> List.tryPick (fun (touch, from, words) ->
+                match column - from with
+                | off when off >= 0 && off < String.length words + 2 -> Some touch
+                | _ -> None)
+        | _ -> None
+
+    /// <summary>
+    /// The shape of an effect, in four characters.
+    /// </summary>
+    /// <param name="words">The effect.</param>
+    /// <returns>The shape.</returns>
+    let private curve words =
+        match (string words).Split(' ')[0] with
+        | "arp" -> "▂▄▆█"
+        | "vib" -> "╭╮╰╯"
+        | "por" -> "▁▁▇▇"
+        | _ -> " ── "
+
+    /// <summary>
+    /// What an open tracker page shows inside its window, with what each thing does when it is touched. The open row stands in the middle, one card for each channel, and under the rows is the editor of the open column.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="wide">The columns.</param>
+    /// <param name="high">The lines.</param>
+    /// <param name="lanes">The colour of each channel, and whether a note of it sounds.</param>
+    /// <param name="ringing">The keys that the part of the open channel has just struck.</param>
+    /// <param name="roll">The page.</param>
+    /// <returns>The strokes. What comes later lies over what comes before.</returns>
+    let private laid notation wide high lanes ringing roll =
+        let count = Roll.channels roll
+        let shown = (wide - 4) / 9 |> max 1 |> min count
+        let room = (wide - 4) / shown |> min 13
+        let first = roll.Channel - (shown - 1) / 2 |> min (count - shown) |> max 0
+        let strip = high - 5
+        let middle = 2 + (strip - 7) / 2
+        let across channel = 4 + room * (channel - first)
+        let still words = None, words
+        let doing poke words = Some(Does poke), words
+        let own = roll |> Roll.word roll.Row roll.Channel roll.Column
+        let colour = lanes |> List.item roll.Channel |> fst
+
+        let centred words =
+            words |> cut (room - 1) |> middled (room - 1)
+
+        let flowing row channel =
+            let sign = roll |> Roll.word row channel Slot.Pitch
+            let colour = lanes |> List.item channel |> fst
+            let loud = roll |> Roll.loudness row channel
+
+            match sign, Key.numbered sign, roll |> Roll.rings row channel with
+            | _, Some _, _ ->
+                let name = sign |> Roll.plain |> Notation.told notation
+                let wide = 4 + (room - 6) * loud / Roll.full |> max 4
+                let padded = name |> middled wide
+
+                match loud > Roll.full / 3 with
+                | true -> Struck colour, padded
+                | false -> Ringing colour, padded
+            | "hit", _, _ ->
+                match loud * 3 / (Roll.full + 1) with
+                | 0 -> Inked colour, "·"
+                | 1 -> Inked colour, "•"
+                | _ -> Inked colour, "●"
+            | ("off" | "cut"), _, _ -> Inked colour, "━━━"
+            | _, None, true -> Faint colour, "┃"
+            | _, None, false -> Quiet, " "
+
+        let carded channel =
+            let colour, lit = lanes |> List.item channel
+            let word column = roll |> Roll.word roll.Row channel column
+            let left = across channel
+            let sign = word Slot.Pitch
+
+            let field column down words paint =
+                let paint =
+                    match channel = roll.Channel && roll.Column = column with
+                    | true -> Struck colour
+                    | false -> paint
+
+                doing (Poke.Go(roll.Row, channel, column)) (stroke left (middle + down) paint (centred words))
+
+            let inked own =
+                match own with
+                | true -> Inked colour
+                | false -> Quiet
+
+            let name =
+                match sign, Key.numbered sign, lit with
+                | "hit", _, _ -> "●"
+                | _, Some _, true -> "♪" + (sign |> Roll.plain |> Notation.told notation)
+                | _, Some _, false -> sign |> Roll.plain |> Notation.told notation
+                | ("off" | "cut"), _, _ -> "━━━"
+                | _, None, _ -> "·"
+
+            let full = (room - 3) * (roll |> Roll.loudness roll.Row channel) / Roll.full
+            let sounding = sign = "hit" || Option.isSome (Key.numbered sign)
+
+            [ field Slot.Pitch 0 name (inked true)
+              field Slot.Voice 1 (roll |> Roll.voice roll.Row channel |> Option.defaultValue "–") (inked (not (Roll.blank (word Slot.Voice))))
+              field Slot.Volume 2 (String('━', full) + String('─', room - 3 - full)) (inked sounding)
+              field Slot.Effect 3 (curve (word Slot.Effect)) (inked (not (Roll.blank (word Slot.Effect)))) ]
+            @ match Roll.blank sign, roll |> Roll.back channel with
+              | false, _ -> [ doing (Poke.Remove channel) (stroke (left + room - 2) middle (inked true) "×") ]
+              | true, true -> [ doing (Poke.Bring channel) (stroke (left + room - 2) middle Strong "↶") ]
+              | true, false -> []
+
+        let line row =
+            match row <= roll.Row with
+            | true -> middle + row - roll.Row
+            | false -> middle + 3 + row - roll.Row
+
+        let lanesShown = [ first .. first + shown - 1 ]
+
+        let rows =
+            [ 0 .. Roll.rows roll - 1 ]
+            |> List.filter (fun row -> row <> roll.Row && line row >= 2 && line row < strip - 1)
+            |> List.collect (fun row ->
+                doing (Poke.Go(row, roll.Channel, roll.Column)) (stroke 0 (line row) Quiet ((string (row + 1)).PadLeft 3))
+                :: [ for channel in lanesShown do
+                         let paint, words = flowing row channel
+                         doing (Poke.Go(row, channel, roll.Column)) (stroke (across channel) (line row) Plain (String(' ', room - 1)))
+                         doing (Poke.Go(row, channel, roll.Column)) (stroke (across channel + (room - 1 - words.Length) / 2) (line row) paint words) ])
+
+        let tile chosen paint =
+            match chosen with
+            | true -> Struck colour
+            | false -> paint
+
+        let editor =
+            match roll.Column with
+            | Slot.Pitch ->
+                [ for mark in Roll.key roll |> octaves notation colour ringing -> still { mark with Down = strip + mark.Down - 1 } ]
+                @ [ doing (Poke.Octave -1) (stroke 0 (strip + 4) Plain " ‹ ")
+                    doing (Poke.Octave 1) (stroke 4 (strip + 4) Plain " › ")
+                    doing Poke.Hit (stroke 12 (strip + 4) (tile (own = "hit") Plain) " ● hit ")
+                    doing Poke.Off (stroke 22 (strip + 4) (tile (own = "off") Plain) " ━ off ") ]
+            | Slot.Voice ->
+                let each = max 1 (wide / 8)
+
+                roll.Voices
+                |> List.truncate (5 * each)
+                |> List.mapi (fun index name -> doing (Poke.Voice name) (stroke (8 * (index % each)) (strip + index / each) (tile (own = name) Plain) $" {cut 5 name} "))
+            | Slot.Volume ->
+                let level = roll |> Roll.loudness roll.Row roll.Channel
+
+                [ for bar in 0 .. Roll.full / 2 do
+                      for step in 0..3 do
+                          let filled = bar + 2 - 8 * (3 - step) |> max 0 |> min 8
+
+                          let paint =
+                              match Roll.struck roll && 2 * bar <= level with
+                              | true -> Inked colour
+                              | false -> Quiet
+
+                          doing (Poke.Volume(2 * bar)) (stroke (4 + bar) (strip + step) paint (" ▁▂▃▄▅▆▇█".Substring(filled, 1))) ]
+            | Slot.Effect ->
+                Roll.effects roll
+                |> List.mapi (fun index words ->
+                    let paint =
+                        match roll |> Roll.bears words with
+                        | true -> Plain
+                        | false -> Quiet
+
+                    let name =
+                        match Roll.blank words with
+                        | true -> "none"
+                        | false -> words
+
+                    doing (Poke.Effect words) (stroke (wide / 2 * (index % 2)) (strip + index / 2) (tile (own = words) paint) $" {curve words} {name} "))
+
+        [ still (stroke 0 0 Strong (roll |> Roll.shown |> Notation.told notation))
+          Some Undoes, stroke (wide - 4) 0 Plain " ↶ "
+          still (stroke 0 middle Strong ((string (roll.Row + 1)).PadLeft 3))
+          for channel in lanesShown do
+              still (stroke (across channel) 1 (Inked(lanes |> List.item channel |> fst)) (centred (roll.Parts |> List.item channel))) ]
+        @ rows
+        @ List.collect carded lanesShown
+        @ editor
+
+    /// <summary>
+    /// What an open tracker page shows inside its window.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="wide">The columns.</param>
+    /// <param name="high">The lines.</param>
+    /// <param name="lanes">The colour of each channel, and whether a note of it sounds.</param>
+    /// <param name="ringing">The keys that the part of the open channel has just struck.</param>
+    /// <param name="roll">The page.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>roll |> TextDesk.rolled Notation.English 60 24 [ 6, false ] []</code></example>
+    let rolled notation wide high lanes ringing roll =
+        laid notation wide high lanes ringing roll |> List.map snd
+
+    /// <summary>
+    /// What stands at a character of the window of an open tracker page.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The line.</param>
+    /// <param name="wide">The columns there are.</param>
+    /// <param name="high">The lines there are.</param>
+    /// <param name="roll">The page.</param>
+    /// <returns>What is touched there, or nothing.</returns>
+    /// <example><code>roll |> TextDesk.reached 12 8 60 24</code></example>
+    let reached column row wide high roll =
+        let lanes = List.replicate (Roll.channels roll) (0, false)
+
+        laid Notation.English wide high lanes [] roll
+        |> List.rev
+        |> List.tryPick (fun (reach, mark) ->
+            match mark.Down = row && column >= mark.Across && column < mark.Across + String.length mark.Text with
+            | true -> reach
+            | false -> None)
+        |> Option.orElseWith (fun () ->
+            match roll.Column, row - (high - 5) with
+            | Slot.Pitch, line when line >= 0 && line < 3 ->
+                match Roll.key roll |> fingered column (line + 1) with
+                | Some(Press number) -> Some(Does(Poke.Press number))
+                | Some _
+                | None -> None
+            | _, _ -> None)
+
+    /// <summary>
+    /// What the steps of a text show inside their window, with what each thing does when it is touched.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="wide">The columns.</param>
+    /// <param name="high">The lines.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ringing">The keys its part has just struck.</param>
+    /// <param name="grid">The steps.</param>
+    /// <returns>The strokes. What comes later lies over what comes before.</returns>
+    let private stepped notation wide high colour ringing grid =
+        let steps = Grid.steps grid
+        let bars = Grid.bars grid
+        let count = List.length steps
+        let still words = None, words
+        let doing dab words = Some(Dabs dab), words
+
+        let margin =
+            match grid.Sort with
+            | Notes -> 4
+            | Hits
+            | Strengths
+            | Pedal -> 0
+
+        let each = (wide - margin) / count |> max 1 |> min 4
+        let line = (wide - margin) / each
+        let across step = margin + each * (step % line)
+
+        let bottom =
+            match Grid.shared grid with
+            | true -> high - 3
+            | false -> high - 2
+
+        let body = bottom - 3
+
+        let lit step usual =
+            match step = grid.Step with
+            | true -> Struck colour
+            | false -> usual
+
+        let shown =
+            match grid.Sort with
+            | Hits
+            | Pedal ->
+                [ for index, step in List.indexed steps do
+                      let sign, paint =
+                          match grid.Sort, grid |> Grid.value step with
+                          | _, 0 -> "·", Quiet
+                          | Pedal, 1 -> "┃" + String('━', each - 1), Inked colour
+                          | Pedal, _ -> String('━', each), Inked colour
+                          | (Hits | Strengths | Notes), 1 -> "■", Inked colour
+                          | (Hits | Strengths | Notes), some -> string some, Inked colour
+
+                      doing (Paint(index, grid |> Grid.touched index)) (stroke (across index) (2 + 2 * (index / line)) (lit index paint) (sign.PadRight each)) ]
+            | Strengths ->
+                [ for index, step in List.indexed steps do
+                      let value = grid |> Grid.value step
+                      let eighths = 8 * body * value / 100
+
+                      for row in 0 .. body - 1 do
+                          let sign = " ▁▂▃▄▅▆▇█"[eighths - 8 * row |> max 0 |> min 8] |> string
+                          doing (Paint(index, 100 * (row + 1) / body)) (stroke (across index) (1 + body - row) (Inked colour) ((String.replicate (max 1 (each - 1)) sign).PadRight each))
+
+                      match index = grid.Step with
+                      | true -> still (stroke (across index) (1 + body) (Struck colour) ("▲".PadRight(max 1 (each - 1))))
+                      | false -> () ]
+            | Notes ->
+                let rows = min body (12 * Grid.octaves)
+                let base' = 12 * (grid.Lowest + 1)
+                let lowest = base' + (grid.Pitch - base' - rows / 2 |> max 0 |> min (12 * Grid.octaves - rows))
+
+                [ for row in 0 .. rows - 1 do
+                      let number = lowest + row
+                      let down = 1 + rows - row
+                      let black = List.contains (number % 12) [ 1; 3; 6; 8; 10 ]
+
+                      let name =
+                          match number % 12, black with
+                          | 0, _ -> number |> Notation.pitch notation |> cut 3
+                          | _, true -> "▐█"
+                          | _, false -> ""
+
+                      let paint =
+                          match List.contains number ringing with
+                          | true -> Struck colour
+                          | false -> Quiet
+
+                      still (stroke 0 down paint (filled 3 name + "│"))
+
+                      for index in 0 .. count - 1 do
+                          let sign =
+                              match black, 4 * index / count % 2 with
+                              | true, _ -> "┈"
+                              | false, 0 -> "·"
+                              | false, _ -> " "
+
+                          let paint =
+                              match index = grid.Step && number = grid.Pitch with
+                              | true -> Struck colour
+                              | false -> Quiet
+
+                          doing (Dab.Key(index, number)) (stroke (across index) down paint (sign.PadRight each)) ]
+                @ [ for index, step in List.indexed steps do
+                        for key in Key.downs step.Word do
+                            match key.Number - lowest with
+                            | row when row >= 0 && row < rows ->
+                                let long = each * (key.Held + 1) |> min (wide - across index)
+                                let words = "■" + String('━', long - 1)
+                                doing (Dab.Key(index, key.Number)) (stroke (across index) (1 + rows - row) (lit index (Inked colour)) (words.Substring(0, max 1 (long - 1)).PadRight long))
+                            | row when row < 0 -> still (stroke (across index) (1 + rows) (Inked colour) "▾")
+                            | _ -> still (stroke (across index) 2 (Inked colour) "▴") ]
+
+        let room = wide / List.length bars |> max 2 |> min 5
+
+        let strip =
+            match bars with
+            | [ _ ] -> []
+            | several ->
+                [ for index in 0 .. min (wide / room) (List.length several) - 1 do
+                      let paint =
+                          match index = grid.Bar with
+                          | true -> Struck colour
+                          | false -> Plain
+
+                      doing (Dab.Bar index) (stroke (room * index) bottom paint ((string (index + 1)).PadLeft(room - 1))) ]
+
+        let pad dab column row words =
+            let paint =
+                match dab with
+                | Dab.Brush count when count = grid.Brush -> Struck colour
+                | Dab.Alone only when only = grid.Alone -> Struck colour
+                | dab when grid |> Grid.takes dab -> Plain
+                | _ -> Quiet
+
+            doing dab (stroke column row paint words)
+
+        let own =
+            match grid.Sort with
+            | Hits -> [ for count in 1 .. Grid.rolls -> pad (Dab.Brush count) (20 + 4 * (count - 1)) (bottom + 1) $" {count} " ]
+            | Notes -> [ pad (Dab.Octave -1) 20 (bottom + 1) " ‹ "; pad (Dab.Octave 1) 24 (bottom + 1) " › " ]
+            | Strengths
+            | Pedal -> []
+
+        let choice =
+            match Grid.shared grid with
+            | true -> [ pad (Dab.Alone false) 0 (bottom + 2) " all that repeat "; pad (Dab.Alone true) 18 (bottom + 2) " this one only " ]
+            | false -> []
+
+        let told = grid |> Grid.told |> Notation.told notation
+
+        [ still (stroke 0 0 Quiet $"{Grid.shown grid} · step {grid.Step + 1} of {count}")
+          still (stroke (wide - 5 - Notation.columns told) 0 Strong told)
+          Some Returns, stroke (wide - 4) 0 Plain " ↶ " ]
+        @ shown
+        @ strip
+        @ [ pad Finer 0 (bottom + 1) " finer "; pad Coarser 8 (bottom + 1) " coarser " ]
+        @ own
+        @ choice
+
+    /// <summary>
+    /// What the steps of a text show inside their window.
+    /// </summary>
+    /// <param name="notation">The names by which notes are shown.</param>
+    /// <param name="wide">The columns.</param>
+    /// <param name="high">The lines.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ringing">The keys its part has just struck.</param>
+    /// <param name="grid">The steps.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>grid |> TextDesk.gridded Notation.English 48 12 5 []</code></example>
+    let gridded notation wide high colour ringing grid =
+        grid |> stepped notation wide high colour ringing |> List.map snd
+
+    /// <summary>
+    /// What stands at a character of the window of the steps of a text.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The line.</param>
+    /// <param name="wide">The columns there are.</param>
+    /// <param name="high">The lines there are.</param>
+    /// <param name="grid">The steps.</param>
+    /// <returns>What is touched there, or nothing.</returns>
+    /// <example><code>grid |> TextDesk.grasping 4 2 48 12</code></example>
+    let grasping column row wide high grid =
+        grid
+        |> stepped Notation.English wide high 0 []
+        |> List.rev
+        |> List.tryPick (fun (reach, mark) ->
+            match mark.Down = row && column >= mark.Across && column < mark.Across + String.length mark.Text with
+            | true -> reach
+            | false -> None)
+
+    /// <summary>
+    /// How large the window of the steps of a text is.
+    /// </summary>
+    /// <param name="wide">The columns of the page.</param>
+    /// <param name="high">Its lines.</param>
+    /// <param name="grid">The steps.</param>
+    /// <returns>The columns and the lines inside the window.</returns>
+    /// <example><code>grid |> TextDesk.spread 120 40</code></example>
+    let spread wide high grid =
+        let count = grid |> Grid.steps |> List.length
+        let columns = 4 + 3 * count |> max 48 |> min 68 |> min (wide - 4)
+
+        let body =
+            match grid.Sort with
+            | Hits
+            | Pedal -> 2 * ((3 * count + columns - 1) / columns) |> max 2
+            | Strengths -> 6
+            | Notes -> 14
+
+        columns, body + 6 |> min (high - 4)
+
+    let private curveWide = 54
+
+    let private curveHigh = 11
+
+    /// <summary>
+    /// What a curve shows inside its window: the line in dots, and its points, of which the held one is lit.
+    /// </summary>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="curve">The curve.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>curve |> TextDesk.curved 5</code></example>
+    let curved colour curve =
+        let dots (across, up) = 1.0 + across * float (2 * curveWide - 3), 5.0 + (1.0 - up) * float (4 * curveHigh - 6)
+        let shown = Curve.shown curve
+
+        let points =
+            Curve.points curve
+            |> List.mapi (fun index point ->
+                let across, down = dots point
+
+                let paint =
+                    match index = curve.Held with
+                    | true -> Struck colour
+                    | false -> Inked colour
+
+                stroke (int across / 2) (int down / 4) paint "●")
+
+        let line =
+            Curve.line curve
+            |> List.map dots
+            |> List.pairwise
+            |> List.map (fun (from, until) -> Figure.Line(from, until, 1.0, Parted 0, 1.0))
+            |> Dome.dotted
+            |> List.filter (fun (column, row, _, _) -> not (points |> List.exists (fun point -> point.Across = column && point.Down = row)))
+            |> List.map (fun (column, row, dots, _) -> stroke column row (Inked colour) dots)
+
+        let foot =
+            match curve.Bend with
+            | Loudness -> [ stroke 0 (curveHigh + 1) Quiet "attack, decay, sustain, release" ]
+            | Passing _ -> [ for hertz, words in [ 20.0, "20"; 100.0, "100"; 1000.0, "1k"; 10000.0, "10k" ] -> stroke (int (fst (dots (log (hertz / 20.0) / log 1000.0, 0.0))) / 2) (curveHigh + 1) Quiet words ]
+            | Movement _ -> [ for part in 0..3 -> stroke (part * curveWide / 4) (curveHigh + 1) Quiet $"{curve.Room * float part / 4.0}" ]
+
+        [ stroke (curveWide - String.length shown) 0 Strong shown ] @ line @ points @ foot
+
+    /// <summary>
+    /// Where a character of the window of a curve is on its page.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <returns>How far from the left and from the foot, from nought to one.</returns>
+    /// <example><code>TextDesk.along 10 4</code></example>
+    let along column row =
+        2.0 * float column / float (2 * curveWide - 3), 1.0 - (4.0 * float row - 3.0) / float (4 * curveHigh - 6)
+
+    let private ringWide = 44
+
+    let private ringHigh = 12
+
+    /// <summary>
+    /// What an even spread shows inside its window, each with what it does when it is touched.
+    /// </summary>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ring">The ring.</param>
+    /// <returns>The strokes with their touches.</returns>
+    let private ringing colour ring =
+        let struck = Ring.struck ring
+
+        let dots =
+            [ for step, hit in List.indexed struck ->
+                  let angle = 2.0 * Math.PI * float step / float ring.Count
+                  let column, row = 11 + int (round (10.0 * Math.Sin angle)), 6 - int (round (5.0 * Math.Cos angle))
+
+                  match hit with
+                  | true -> hit, stroke column row (Struck colour) "●"
+                  | false -> hit, stroke column row Quiet "·" ]
+            |> List.sortBy fst
+            |> List.map (fun (_, mark) -> None, mark)
+
+        let words = Ring.shown ring
+
+        let pads =
+            [ for name, row, number, spin in [ "hits", 3, ring.Hits, Spin.Hits; "steps", 5, ring.Count, Spin.Steps; "turn", 7, ring.Turn, Spin.Turn ] do
+                  let paint count =
+                      match ring |> Ring.takes (spin count) with
+                      | true -> Plain
+                      | false -> Quiet
+
+                  None, stroke 26 row Quiet name
+                  Some(Twist.Spins(spin -1)), stroke 32 row (paint -1) " − "
+                  None, stroke (37 - String.length (string number) / 2) row Strong (string number)
+                  Some(Twist.Spins(spin 1)), stroke 40 row (paint 1) " + " ]
+
+        dots
+        @ [ None, stroke (11 - String.length words / 2) 6 Strong words
+            Some Twist.Resets, stroke (ringWide - 4) 0 Plain " ↶ " ]
+        @ pads
+
+    /// <summary>
+    /// What an even spread shows inside its window: one bar, clockwise from the top.
+    /// </summary>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="ring">The ring.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>ring |> TextDesk.ringed 5</code></example>
+    let ringed colour ring = ring |> ringing colour |> List.map snd
+
+    /// <summary>
+    /// What stands at a character of the window of an even spread.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="ring">The ring.</param>
+    /// <returns>A pad, or the rim and which step of it, or nothing.</returns>
+    /// <example><code>ring |> TextDesk.twisting 41 3</code></example>
+    let twisting column row ring =
+        ring
+        |> ringing 0
+        |> List.tryPick (fun (twist, mark) ->
+            match mark.Down = row && column >= mark.Across && column < mark.Across + String.length mark.Text with
+            | true -> twist
+            | false -> None)
+        |> Option.orElseWith (fun () ->
+            match column <= 23 && (column, row) <> (11, 6) with
+            | true -> Some(Twist.Rim(Math.Atan2(float (column - 11) / 2.0, float (6 - row)) / (2.0 * Math.PI) * float ring.Count))
+            | false -> None)
+
+    /// <summary>
+    /// The bar that a number of groove shapes, on two lines: the beats, and the hits where they fall. A sure hit is a full block, one left to chance a paler one, and a soft one is low.
+    /// </summary>
+    /// <param name="wide">The columns.</param>
+    /// <param name="row">The line of the hits.</param>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="shaped">The bar.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>groove |> TextDesk.barred 48 4 5</code></example>
+    let barred wide row colour shaped =
+        let column beat = int (float wide * beat / 4.0) |> min (wide - 1)
+
+        [ stroke 0 row Quiet (String('·', wide)) ]
+        @ [ for stroked in shaped.Strokes ->
+                let sign =
+                    match stroked.Ghost, stroked.Likely with
+                    | true, _ -> "▂"
+                    | false, sure when sure > 0.99 -> "█"
+                    | false, sure when sure > 0.5 -> "▓"
+                    | false, _ -> "░"
+
+                stroke (column stroked.Beat) row (Inked colour) sign ]
+        @ [ for beat in 0..3 -> stroke (column (float beat)) (row + 1) Quiet (string (beat + 1)) ]
+
+    let private suiteWide = 62
+
+    /// <summary>
+    /// What blocks show inside their window, each with what it does when it is touched.
+    /// </summary>
+    /// <param name="suite">The blocks.</param>
+    /// <returns>The strokes with their touches.</returns>
+    let private planked suite =
+        let names = suite.Offers |> List.map fst
+
+        let colour says =
+            names |> List.tryFindIndex ((=) says) |> Option.defaultValue 0 |> fun index -> colours[index % List.length colours]
+
+        let bare says = (string says).Replace("<bar>", "")
+
+        let fitted long words =
+            let words = string words
+            words.Substring(0, min long words.Length).PadRight long
+
+        let blocks =
+            match suite.Of with
+            | Blocks.Parts ->
+                [ for index, brick in List.indexed suite.Things ->
+                      let paint =
+                          match index = suite.Held with
+                          | true -> Struck(colour brick.Says)
+                          | false -> Inked(colour brick.Says)
+
+                      Some(Plank.Grabs index), stroke 0 (2 + index) paint (fitted suiteWide $" {brick.Says}") ]
+            | Blocks.Sections
+            | Blocks.Bars ->
+                [ for index, (brick, (from, wide)) in List.zip suite.Things (Suite.spans suite) |> List.indexed do
+                      let left = int (round (from * float suiteWide))
+                      let long = int (round ((from + wide) * float suiteWide)) - left - 1 |> max 1
+
+                      let paint =
+                          match index = suite.Held with
+                          | true -> Struck(colour brick.Says)
+                          | false -> Inked(colour brick.Says)
+
+                      let bars =
+                          match suite.Of, brick.Bars with
+                          | Blocks.Sections, Some bars -> string bars
+                          | _, _ -> ""
+
+                      Some(Plank.Grabs index), stroke left 2 paint (fitted long (bare brick.Says))
+                      Some(Plank.Grabs index), stroke left 3 paint (fitted long bars) ]
+
+        let foot = 1 + (blocks |> List.map (fun (_, mark) -> mark.Down) |> List.max)
+
+        let pad row (across, line) (plank, words) =
+            let words = $" {words} "
+
+            let paint =
+                match plank with
+                | Plank.Shoves shove when not (suite |> Suite.takes shove) -> Quiet
+                | Plank.Shoves _
+                | Plank.Grabs _
+                | Plank.Resets -> Plain
+
+            let across, line =
+                match across > 0 && across + words.Length > suiteWide with
+                | true -> 0, line + 1
+                | false -> across, line
+
+            (Some plank, stroke across (row + line) paint words), (across + words.Length + 1, line)
+
+        let own =
+            match suite.Of with
+            | Blocks.Parts -> []
+            | Blocks.Sections
+            | Blocks.Bars -> [ Plank.Shoves(Shove.To(suite.Held - 1)), "‹"; Plank.Shoves(Shove.To(suite.Held + 1)), "›"; Plank.Shoves Shove.Twice, "twice" ]
+
+        let own = own @ [ Plank.Shoves Shove.Away, "− take away" ] |> List.mapFold (pad (foot + 1)) (0, 0) |> fst
+
+        let offers =
+            suite.Offers
+            |> List.filter (fun (says, _) -> suite.Of <> Blocks.Parts || suite |> Suite.takes (Shove.Add says))
+            |> List.map (fun (says, _) -> Plank.Shoves(Shove.Add says), "+ " + bare says)
+            |> List.mapFold (pad (foot + 2)) (0, 0)
+            |> fst
+
+        let shown = Suite.shown suite
+
+        [ None, stroke 0 0 Quiet (Suite.told suite)
+          None, stroke (suiteWide - 5 - shown.Length) 0 Strong shown
+          Some Plank.Resets, stroke (suiteWide - 4) 0 Plain " ↶ " ]
+        @ blocks
+        @ own
+        @ offers
+
+    /// <summary>
+    /// What blocks show inside their window.
+    /// </summary>
+    /// <param name="suite">The blocks.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>suite |> TextDesk.suited</code></example>
+    let suited suite = suite |> planked |> List.map snd
+
+    /// <summary>
+    /// What stands at a character of the window of blocks.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="suite">The blocks.</param>
+    /// <returns>What is touched there, or nothing.</returns>
+    /// <example><code>suite |> TextDesk.shoving 4 2</code></example>
+    let shoving column row suite =
+        suite
+        |> planked
+        |> List.tryPick (fun (plank, mark) ->
+            match mark.Down = row && column >= mark.Across && column < mark.Across + String.length mark.Text with
+            | true -> plank
+            | false -> None)
+
+    let domeWide = 41
+
+    let private domeHigh = 14
+
+    let private heights = 33
+
+    let private rise = 3.75
+
+    /// <summary>
+    /// The room as a terminal shows it, counted in the dots of Braille, of which a character holds two across and four down.
+    /// </summary>
+    /// <param name="perch">The place.</param>
+    /// <returns>The room.</returns>
+    let private chamber perch =
+        let radius, middle =
+            match perch.View with
+            | FromBehind -> perch |> Perch.fitting 12.0 20.0 30.0 (30.0, 14.0), 28.0
+            | FromAbove -> perch |> Perch.fitting 12.0 20.0 30.0 (24.0, 24.0), 26.0
+
+        radius |> Dome.turned (Perch.tilted perch) (31.0, middle)
+
+    /// <summary>
+    /// The character of the window of a dome that a point of the room falls on.
+    /// </summary>
+    /// <param name="room">The room.</param>
+    /// <param name="spot">The point.</param>
+    /// <returns>The column and the row.</returns>
+    let private celled room spot =
+        let across, down = spot |> Dome.point room
+        int (floor (across / 2.0)), 1 + int (floor (down / 4.0))
+
+    /// <summary>
+    /// What a dome shows inside its window: the place, the room in dots with the names and the loudspeakers in it, and the heights beside it.
+    /// </summary>
+    /// <param name="colour">The colour of its part.</param>
+    /// <param name="said">What is said beside the place.</param>
+    /// <param name="board">What is known of the sound.</param>
+    /// <param name="perch">The place.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>perch |> TextDesk.dome 5 "" (Studio.opened |> Studio.board 0.0)</code></example>
+    let dome colour said board perch =
+        let room = chamber perch
+        let name = Perch.shown perch
+        let sound, shadow = Board.drawn perch.Stands, Board.shadow perch.Stands
+
+        let paint shade =
+            match shade with
+            | Parted _ -> Inked colour
+            | Living -> Inked 6
+            | Shade.Inked
+            | Quieter
+            | Floor
+            | Warmer -> Quiet
+
+        let speaker mark =
+            match mark.Where with
+            | At(right, front, above) ->
+                let column, row = celled room (right, front, above)
+
+                match mark |> Board.loudness board |> Option.exists (fun loud -> loud.Share > 0.1) with
+                | true -> [ stroke column row (Inked 6) "■" ]
+                | false -> [ stroke column row Plain "□" ]
+            | Low
+            | Unstated -> []
+
+        let called (name, spot) =
+            let column, row = Board.drawn spot |> celled room
+
+            match name, perch.View with
+            | "left", _ -> [ stroke (column - 5) row Quiet name ]
+            | "behindAbove", _
+            | ("near" | "far"), FromBehind -> []
+            | _, _ -> [ stroke (column + 2) row Quiet name ]
+
+        let ground, over = celled room shadow, celled room sound
+        let tall metres = 7 - int (round (Perch.tall metres * rise))
+        let thumb = tall perch.Stands.Above
+        let first, last = min 7 thumb, max 7 thumb
+
+        let marked =
+            (board.Output |> Option.map _.Channels |> Option.defaultValue [] |> List.collect speaker)
+            @ (Perch.names |> List.collect called)
+            @ [ stroke (fst (celled room (0.0, 0.0, 0.0))) 7 Strong "▲"
+                for number, spot, own in Perch.stops perch do
+                    match own with
+                    | true -> ()
+                    | false ->
+                        let column, row = Board.drawn spot |> celled room
+                        stroke column row (Struck colour) (string number)
+
+                stroke (fst ground) (snd ground) (Inked colour) "○"
+                stroke (fst over) (snd over) (Inked colour) "●" ]
+
+        let bare column row =
+            marked
+            |> List.exists (fun mark -> mark.Down = row && mark.Across <= column && column < mark.Across + String.length mark.Text)
+            |> not
+
+        let dots =
+            let way = perch |> Perch.route |> Option.bind Route.voyage |> Option.map (Route.drawn room) |> Option.defaultValue []
+
+            Dome.ground room @ Dome.glass room @ way @ [ Figure.Line(Dome.point room shadow, Dome.point room sound, 1.0, Parted 0, 1.0) ]
+            |> Dome.dotted
+            |> List.filter (fun (column, row, _, _) -> bare column (row + 1))
+            |> List.map (fun (column, row, dots, shade) -> stroke column (row + 1) (paint shade) dots)
+
+        let scale =
+            [ for row in 1 .. domeHigh - 1 do
+                  match row = thumb, row >= first && row <= last with
+                  | true, _ -> stroke heights row (Inked colour) "●"
+                  | false, true -> stroke heights row (Inked colour) "┃"
+                  | false, false -> stroke heights row Quiet "│"
+
+              for metres in [ 5.0; 2.0; 1.0; 0.0; -1.0; -2.0; -5.0 ] do
+                  stroke (heights + 2) (tall metres) Quiet $"{abs metres} m" ]
+
+        [ stroke 0 0 Quiet said
+          stroke (domeWide - String.length name) 0 Strong name ]
+        @ dots
+        @ marked
+        @ scale
+
+    /// <summary>
+    /// How far a hand that takes hold of a sound is from the shadow that it leads.
+    /// </summary>
+    /// <param name="column">The column it presses.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="perch">The place.</param>
+    /// <returns>The columns and the rows, or nothing when it presses beside the sound, whose shadow then comes to it.</returns>
+    /// <example><code>perch |> TextDesk.grasped 14 7</code></example>
+    let grasped column row perch =
+        let room = chamber perch
+        let across, down = Board.shadow perch.Stands |> celled room
+
+        match (column, row) = (Board.drawn perch.Stands |> celled room) || (column, row) = (across, down) with
+        | true -> Some(across - column, down - row)
+        | false -> None
+
+    /// <summary>
+    /// The other place of a way that stands at a character of the window of its dome.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="perch">The place that is held.</param>
+    /// <returns>The number of the other place, or nothing.</returns>
+    /// <example><code>perch |> TextDesk.hopped 14 7</code></example>
+    let hopped column row perch =
+        let room = chamber perch
+
+        Perch.stops perch
+        |> List.tryPick (fun (number, spot, own) ->
+            match not own && (Board.drawn spot |> celled room) = (column, row) with
+            | true -> Some number
+            | false -> None)
+
+    /// <summary>
+    /// A place led to a character of the window of its dome.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="perch">The place.</param>
+    /// <returns>The place with its shadow there, or as high as the row says when the column is on the heights.</returns>
+    /// <example><code>perch |> TextDesk.led 14 3</code></example>
+    let led column row perch =
+        match column >= heights - 1 with
+        | true -> perch |> Perch.slid (float (7 - row) / rise)
+        | false -> perch |> Perch.led (Dome.under (chamber perch) (2.0 * float column + 1.0, 4.0 * float (row - 1) + 2.0))
 
     /// <summary>
     /// A surface that draws strokes.
@@ -698,6 +1782,27 @@ module TextDesk =
             )
         )
 
+        let notation = ref (memory.Reads())
+        let gloss = ref (Notation.glossed !notation "")
+
+        let fit text caret =
+            gloss := text |> Notation.glossed !notation
+
+            match string script.Text = (!gloss).Display with
+            | true -> ()
+            | false -> script.Text <- (!gloss).Display
+
+            script.CaretIndex <- caret |> Notation.shownAt !gloss
+
+        let read () =
+            let shown = string script.Text
+
+            match shown = (!gloss).Display with
+            | true -> (!gloss).English, script.CaretIndex |> Notation.writtenAt !gloss
+            | false -> Notation.typed !gloss shown script.CaretIndex
+
+        let text () = read () |> fst
+        let caret () = read () |> snd
         let shown = State(Studio.board (clock ()) Studio.opened)
         let coloured = ref None
 
@@ -724,14 +1829,14 @@ module TextDesk =
         let look () =
             glide ()
             let studio = kept.Value.Studio
-            shown.Value <- Studio.board (clock ()) studio
+            shown.Value <- Studio.board (clock ()) studio |> Notation.scene !notation
 
             let known =
                 match shown.Value.Opened >= 1.0 with
                 | true -> None
                 | false -> Some(int (45.0 * shown.Value.Opened))
 
-            let text = string script.Text
+            let text = text ()
 
             let played =
                 shown.Value.Passing
@@ -752,7 +1857,11 @@ module TextDesk =
                     | false -> sign.From, sign.Count, Ringing colour)
 
             let wrong = studio |> Studio.wrong text |> Option.map (fun (from, count) -> from, count, Struck 1) |> Option.toList
-            let sounding = played @ signs @ wrong
+            let sounding =
+                played @ signs @ wrong
+                |> List.map (fun (from, count, paint) ->
+                    let first = from |> Notation.shownAt !gloss
+                    first, (from + count |> Notation.shownAt !gloss) - first, paint)
 
             match !coloured = Some(known, sounding) with
             | true -> ()
@@ -763,12 +1872,21 @@ module TextDesk =
         let board () = shown.Value
         let become change = kept.Value <- { kept.Value with Studio = change kept.Value.Studio }
 
+        let grip = ref None
+        let closing = ref ignore
+        let keyed = ref false
+        let holding = ref false
+        let open' () = (!grip).IsSome
+
         let deaf = speakers (fun output -> arrived.Enqueue(fun () -> become (Studio.through output)))
         let offer menu = kept.Value <- { kept.Value with Menu = menu }
-        let now () = { Text = string script.Text; Caret = script.CaretIndex }
+        let now () = { Text = text (); Caret = caret () }
+        let feeling = ref ignore
+
         let player = playerFor (fun report -> arrived.Enqueue(fun () ->
                     let changed = Studio.sounding kept.Value.Studio
                     become (Studio.told (clock ()) report)
+                    !feeling report
 
                     match report with
                     | Report.Began _ -> if not changed then seek ()
@@ -779,6 +1897,7 @@ module TextDesk =
                     | Report.At _
                     | Report.Levels _
                     | Report.Voices _
+                    | Report.Reached _
                     | Report.Ready _
                     | Report.Failed _
                     | Report.Misread _
@@ -790,52 +1909,120 @@ module TextDesk =
             arrived.Enqueue(fun () -> become (Studio.carrying (clock ()) voices)))
 
         let give () =
-            become (Studio.sent (string script.Text))
-            player.Play(kept.Value.Paper |> Paper.score (string script.Text))
+            become (Studio.sent (text ()))
+            player.Play(kept.Value.Paper |> Paper.score (text ()))
 
         let hear () =
-            match Studio.due (clock ()) kept.Value.Studio && not (String.IsNullOrWhiteSpace script.Text) with
+            match Studio.due (clock ()) kept.Value.Studio && not (String.IsNullOrWhiteSpace(text ())) with
             | true -> give ()
             | false -> ()
 
         let play () =
-            match String.IsNullOrWhiteSpace script.Text with
+            match String.IsNullOrWhiteSpace(text ()) with
             | true -> ()
             | false ->
                 give ()
-                let taught, fresh = kept.Value.Pupil |> Pupil.played (string script.Text)
+                let taught, fresh = kept.Value.Pupil |> Pupil.played (text ())
                 kept.Value <- { kept.Value with Pupil = taught }
                 memory.Keep fresh
 
         let stop () =
             player.Stop()
             become (Studio.told (clock ()) Report.Ended)
+            !feeling Report.Ended
 
         let write text caret =
-            script.Text <- text
-            script.CaretIndex <- caret
+            fit text caret
             kept.Value <- { kept.Value with Moment = now (); Menu = None; Example = None }
             become (Studio.touched (clock ()))
+
+        let shift = State 0
+
+        let ask () =
+            match !grip, Studio.sounding kept.Value.Studio with
+            | Some held, true ->
+                held
+                |> Hand.asking (text ())
+                |> Option.iter (fun (asked, held) ->
+                    grip := Some held
+                    player.Reach(kept.Value.Paper |> Paper.score asked))
+            | Some _, false
+            | None, _ -> ()
+
+        let felt report =
+            !grip
+            |> Option.iter (fun held ->
+                let known, heard = held |> Hand.told report
+                grip := Some known
+                heard |> Option.iter player.Move
+
+                match report with
+                | Report.Began _ -> ask ()
+                | _ -> ())
+
+            shift.Value <- shift.Value + 1
+
+        feeling := felt
+
+        let keepFader () =
+            let caret = caret ()
+
+            !grip
+            |> Option.bind (Hand.kept (text ()))
+            |> Option.iter (fun (put, held) ->
+                let text = text ()
+                grip := Some held
+                write (text.Remove(put.Start, put.Gone).Insert(put.Start, put.Put)) (min caret (put.Start + String.length put.Put))
+
+                match Studio.sounding kept.Value.Studio with
+                | true -> give ()
+                | false -> ())
+
+        let dropFader () =
+            grip := None
+            keyed := false
+            holding := false
+            !closing ()
+            closing := ignore
+
+        let shutFader () =
+            keepFader ()
+            dropFader ()
+
+        let move change =
+            match !grip with
+            | None -> ()
+            | Some held ->
+                let moved = change held
+
+                match moved = held with
+                | true -> ()
+                | false ->
+                    grip := Some moved
+                    moved |> Hand.heard |> Option.iter player.Move
+                    shift.Value <- shift.Value + 1
 
         let lacking = ref false
         let offered = Shelf.offered shelf
         let choices = ref []
         let finished = ref false
-        let changed () = kept.Value.Paper |> Paper.changed (string script.Text)
+        let changed () = kept.Value.Paper |> Paper.changed (text ())
 
         let put next =
-            let text = next.Kept.Body
+            let body = next.Kept.Body
             stop ()
-            write text 0
+            dropFader ()
+            write body 0
 
             kept.Value <-
                 { kept.Value with
                     Paper = next
-                    Pupil = kept.Value.Pupil |> Pupil.opened text }
+                    Pupil = kept.Value.Pupil |> Pupil.opened body }
 
             gliding := None
             script.Scroll.SetOffset(0, 0)
-            become (Studio.shown (clock ()) { Title = next.Called; Text = text })
+            become (Studio.shown (clock ()) { Title = next.Called; Text = body })
+            next |> Shelf.ahead offered (text ()) |> player.Prepare
 
         let choose question answers =
             choices := answers
@@ -878,7 +2065,7 @@ module TextDesk =
             box.CaretIndex <- String.length box.Text
 
         let store path next =
-            let score = kept.Value.Paper |> Paper.score (string script.Text)
+            let score = kept.Value.Paper |> Paper.score (text ())
 
             match shelf.Store path score with
             | Error fault -> become (Studio.says (Shelf.said path fault))
@@ -930,6 +2117,20 @@ module TextDesk =
             |> Menu.over Songs
             |> offer
 
+        let offerNotations () =
+            Notation.all
+            |> List.map (fun system -> { Shown = Notation.title system; Written = ""; Dropped = 0; Past = 0; Holes = [] })
+            |> Menu.over Notations
+            |> Option.map (Menu.step (Notation.all |> List.findIndex ((=) !notation)))
+            |> offer
+
+        let rename chosen =
+            let written, at = text (), caret ()
+            notation := chosen
+            memory.Choose chosen
+            coloured := None
+            fit written at
+
         let rec suggest wished =
             let next = now () |> Menu.prompted kept.Value.Pupil.Learnt wished kept.Value.Found
             kept.Value <- { kept.Value with Menu = next.Menu; Resting = None }
@@ -958,6 +2159,7 @@ module TextDesk =
                             match caret - Completion.typed text caret = start, kept.Value.Menu with
                             | true, Some { Sure = true }
                             | false, _ -> ()
+                            | true, _ when open' () -> ()
                             | true, _ -> suggest wished)
                 }
                 |> Async.Start
@@ -982,6 +2184,9 @@ module TextDesk =
                 offer None
                 become (Studio.says "")
                 !choices |> List.tryItem menu.Chosen |> Option.iter (fun (_, act) -> act ())
+            | Notations ->
+                offer None
+                Notation.all |> List.tryItem menu.Chosen |> Option.iter rename
             | Steps ->
                 let next = row |> Menu.taken (now ())
                 let start = next.Caret - String.length row.Written
@@ -992,7 +2197,7 @@ module TextDesk =
                 | hole :: _ ->
                     let from = start + hole.At
                     let until = from + String.length hole.Text
-                    script.CaretIndex <- until
+                    fit (text ()) until
                     kept.Value <- { kept.Value with Moment = now (); Example = Some(from, until) }
 
         let follow () =
@@ -1001,12 +2206,40 @@ module TextDesk =
                 | true, act -> act ()
                 | false, _ -> ())
 
+            match string script.Text = (!gloss).Display with
+            | true -> ()
+            | false -> read () ||> fit
+
             let before = kept.Value.Moment
             let after = now ()
             if before.Text <> after.Text then become (Studio.touched (clock ()))
 
-            match Menu.change before after, kept.Value.Example with
+            let marked change =
+                match change with
+                | Wrote letter when !keyed && !grip |> Option.exists (fun held -> Hand.spelt held || Hand.timed held || Hand.whole held || Hand.sets held) ->
+                    match letter, !grip |> Option.exists Hand.rowed with
+                    | 't', false when !grip |> Option.exists Hand.timed -> Some(Hand.fading (Fader.tapped (clock ())))
+                    | _, _ when !grip |> Option.exists Hand.timed -> None
+                    | ' ', false when !grip |> Option.exists Hand.sets -> Some Hand.setting
+                    | _, false when !grip |> Option.exists (fun held -> Hand.whole held || Hand.sets held) -> None
+                    | '.', _ -> Some(Hand.touching Rest)
+                    | _, true -> Some(Hand.rolling (Roll.lettered letter |> Option.map Roll.played |> Option.defaultValue id))
+                    | '!', false -> Some(Hand.touching Accent)
+                    | '~', false -> Some(Hand.touching Longer)
+                    | _, false -> None
+                | Wrote _
+                | Erased
+                | Moved
+                | Same -> None
+
+            let change = Menu.change before after
+
+            match change, kept.Value.Example with
             | Same, _ -> ()
+            | written, _ when (marked written).IsSome ->
+                write before.Text before.Caret
+                marked written |> Option.iter move
+                keepFader ()
             | Wrote letter, Some(from, until) when before.Caret = until ->
                 write (after.Text.Remove(from, until - from)) (from + 1)
 
@@ -1014,6 +2247,7 @@ module TextDesk =
                 | true -> suggest false
                 | false -> ()
             | change, _ ->
+                dropFader ()
                 kept.Value <- { kept.Value with Moment = after; Example = None; Menu = None; Resting = Some(clock ()) }
 
                 match Completion.typed after.Text after.Caret with
@@ -1027,7 +2261,7 @@ module TextDesk =
                 | Same -> ()
 
             match kept.Value.Resting with
-            | Some since when clock () - since >= 0.25 -> suggest false
+            | Some since when clock () - since >= 0.25 && not (open' ()) -> suggest false
             | Some _
             | None -> ()
 
@@ -1055,6 +2289,371 @@ module TextDesk =
             |> script.AddCommand
             |> ignore
 
+        let under = surface (fun _ _ -> [])
+
+        let leading = ref None
+
+        let raised = ref (fun _ -> ())
+        let last = ref None
+        let after = ref ignore
+        let painting = ref None
+        let lifted = ref None
+        let turning = ref None
+        let carried = ref None
+
+        let doing reach =
+            match reach with
+            | Undoes -> move Hand.putBack
+            | Does poke -> move (Hand.rolling (Roll.poked poke))
+
+        let pulled fresh modifiers column row wide high =
+            let step =
+                match modifiers &&& TerminalModifiers.Shift with
+                | TerminalModifiers.Shift -> Fader.fine
+                | _ -> Fader.coarse
+
+            match !grip with
+            | Some(Place grip) ->
+                match fresh, grip.Subject |> grasped column row with
+                | true, Some apart -> leading := Some apart
+                | true, None when (grip.Subject |> hopped column row).IsSome ->
+                    let number = grip.Subject |> hopped column row |> Option.defaultValue 1
+                    keepFader ()
+                    move (Hand.hopping number (text ()))
+                    leading := grip.Subject |> Perch.hopped number (text ()) |> grasped column row
+                | true, None ->
+                    leading := Some(0, 0)
+                    move (Hand.placing (led column row))
+                | false, _ ->
+                    !leading
+                    |> Option.iter (fun (across, down) ->
+                        match column >= heights - 1 with
+                        | true -> move (Hand.placing (led column row))
+                        | false -> move (Hand.placing (led (column + across) (row + down))))
+            | Some(Amount _ as held) when fresh && Hand.timed held && row >= 3 -> move (Hand.fading (Fader.tapped (clock ())))
+            | Some(Volume _ | Amount _) -> move (Hand.fading (Fader.pulled step (float column / float (wide - 1))))
+            | Some(Note key) when fresh && key |> edged column row -> after := !raised
+            | Some(Shaped curve) ->
+                keyed := true
+                let there = along column row
+                let point = curve |> Curve.nearest (float curveWide, 2.0 * float curveHigh) there
+                let x, y = Curve.points curve |> List.item point
+                let near = abs (x - fst there) * float curveWide <= 1.0 && abs (y - snd there) * float curveHigh <= 1.0
+
+                match fresh, near with
+                | true, true -> move (Hand.shaping (Curve.holding point))
+                | true, false -> move (Hand.shaping (Curve.holding point >> Curve.led step there))
+                | false, _ -> move (Hand.shaping (Curve.led step there))
+            | Some(Ringed ring) ->
+                keyed := true
+
+                match ring |> twisting column row, fresh, !turning with
+                | Some(Twist.Rim step), true, _ -> turning := Some(ring, step)
+                | Some(Twist.Rim step), false, Some(first, from) -> move (Hand.spinning (fun _ -> first |> Ring.spun (Spin.Turn(int (round (step - from))))))
+                | Some(Twist.Spins spin), true, _ ->
+                    turning := None
+                    move (Hand.spinning (Ring.spun spin))
+                | Some Twist.Resets, true, _ ->
+                    turning := None
+                    move Hand.putBack
+                | None, true, _ -> turning := None
+                | _, false, _ -> ()
+            | Some(Laid suite) ->
+                keyed := true
+
+                match suite |> shoving column row, fresh, !carried with
+                | Some(Plank.Grabs index), true, _ ->
+                    let from, wide = suite |> Suite.spans |> List.item index
+                    carried := Some(float column / float suiteWide - from - wide / 2.0)
+                    move (Hand.suiting (Suite.shoved (Shove.Hold index)))
+                | Some(Plank.Shoves shove), true, _ -> move (Hand.suiting (Suite.shoved shove))
+                | Some Plank.Resets, true, _ -> move Hand.putBack
+                | None, true, _ -> ()
+                | _, false, Some apart -> move (Hand.suiting (Suite.shoved (Shove.To(suite |> Suite.nearest (float column / float suiteWide - apart)))))
+                | _, false, None -> ()
+            | Some(Stepped grid) ->
+                keyed := true
+
+                match grid |> grasping column row wide high, fresh, !painting with
+                | Some Returns, true, _ -> move Hand.putBack
+                | Some(Dabs(Paint(step, value) as dab)), true, _ ->
+                    painting := Some(step, value)
+                    move (Hand.dabbing (Grid.dabbed dab))
+                | Some(Dabs(Dab.Key(step, number))), true, _ ->
+                    let there = grid |> Grid.dabbed (Dab.Step step)
+                    painting := Some(step, number)
+
+                    match Grid.downs there |> List.exists (fun key -> key.Number = number) with
+                    | true ->
+                        lifted := Some(step, number)
+                        move (Hand.dabbing (fun _ -> { there with Pitch = number }))
+                    | false -> move (Hand.dabbing (Grid.dabbed (Dab.Key(step, number))))
+                | Some(Dabs dab), true, _ ->
+                    holding := false
+                    painting := None
+                    move (Hand.dabbing (Grid.dabbed dab))
+                    keepFader ()
+                | Some(Dabs(Paint(step, value))), false, Some _ when grid.Sort = Strengths -> move (Hand.dabbing (Grid.dabbed (Paint(step, value))))
+                | Some(Dabs(Paint(step, _))), false, Some(last, value) when step <> last ->
+                    painting := Some(step, value)
+                    move (Hand.dabbing (Grid.dabbed (Paint(step, value))))
+                | Some(Dabs(Dab.Key(step, _))), false, Some(from, _) when step > from ->
+                    lifted := None
+                    move (Hand.dabbing (Grid.dabbed (Dab.Hold(step - from))))
+                | _, _, _ -> ()
+            | Some(Row roll) ->
+                match roll |> reached column row wide high, fresh with
+                | reach, true ->
+                    keyed := true
+                    last := reach
+                    reach |> Option.iter doing
+                | (Some(Does(Poke.Press _ | Poke.Volume _)) as reach), false when reach <> !last ->
+                    last := reach
+                    reach |> Option.iter doing
+                | _, false -> ()
+            | Some(Note key) ->
+                match key |> fingered column row, fresh with
+                | Some(Press number), true ->
+                    last := Some(Does(Poke.Press number))
+                    move (Hand.tapping number)
+                | Some(Press number), false when !last = Some(Does(Poke.Press number)) -> ()
+                | Some(Press number), false ->
+                    last := None
+                    move (Hand.touching (Press number))
+                | Some touch, true ->
+                    holding := false
+                    move (Hand.touching touch)
+                    keepFader ()
+                | Some _, false
+                | None, _ -> ()
+            | None -> ()
+
+        let track () =
+            let track =
+                surface (fun wide high ->
+                    shift.Value |> ignore
+
+                    match !grip with
+                    | None -> []
+                    | Some held ->
+                        let studio = kept.Value.Studio
+                        let part = Hand.part held
+                        let lane = studio.Parts |> List.tryFindIndex ((=) part) |> Option.defaultValue 0
+                        let colour = colours[lane % List.length colours]
+
+                        let beat = Studio.beat (clock ()) studio
+
+                        let sounding part =
+                            studio.Strikes
+                            |> List.filter (fun strike -> Studio.sounding studio && strike.Part = part && strike.Begins <= beat && beat < strike.Begins + strike.Lasts)
+
+                        let ringing = sounding part |> List.choose _.Key
+
+                        match held with
+                        | Stepped grid -> grid |> gridded !notation wide high colour ringing
+                        | Shaped curve -> curve |> curved colour
+                        | Ringed ring -> ring |> ringed colour
+                        | Laid suite -> suite |> suited
+                        | Row roll ->
+                            let lane channel name =
+                                let index = studio.Parts |> List.tryFindIndex ((=) name) |> Option.defaultValue channel
+                                colours[index % List.length colours], not (List.isEmpty (sounding name))
+
+                            roll |> rolled !notation wide high (List.mapi lane roll.Parts) ringing
+                        | Volume { Subject = value }
+                        | Amount value ->
+                            let pad =
+                                match Hand.timed held with
+                                | true -> [ stroke 0 4 (Struck colour) ("tap the beat here, or with t".PadLeft((wide + 28) / 2).PadRight wide) ]
+                                | false -> []
+
+                            let bar = held |> Hand.grooving (text ()) |> Option.map (barred wide 4 colour) |> Option.defaultValue []
+
+                            (value |> fader wide colour (Hand.said (Studio.sounding studio) held)) @ pad @ bar
+                        | Place grip -> grip.Subject |> dome colour (Hand.said (Studio.sounding studio) held) (board ())
+                        | Note key -> key |> keyboard !notation colour ringing)
+
+            track.PointerPressedRouted.AddHandler(fun _ event ->
+                event.Handled <- true
+
+                match event.ClickCount > 1 with
+                | true -> ()
+                | false ->
+                    holding := true
+                    pulled true event.Modifiers event.LocalX event.LocalY track.Bounds.Width track.Bounds.Height)
+
+            track.PointerMovedRouted.AddHandler(fun _ event ->
+                match !holding with
+                | true -> pulled false event.Modifiers event.LocalX event.LocalY track.Bounds.Width track.Bounds.Height
+                | false -> ())
+
+            track.PointerReleasedRouted.AddHandler(fun _ event ->
+                event.Handled <- true
+                holding := false
+                let risen = !lifted
+                lifted := None
+                risen |> Option.iter (fun touch -> move (Hand.dabbing (Grid.dabbed (Dab.Key touch))))
+                carried := None
+                keepFader ()
+                let act = !after
+                after := ignore
+                act ())
+
+            track.PointerWheelRouted.AddHandler(fun _ event ->
+                let turned = sign event.WheelDelta
+                event.Handled <- true
+
+                move (fun held ->
+                    match held, turned with
+                    | Row _, _ when event.LocalY < track.Bounds.Height - 5 -> held |> Hand.nudged false 0 turned
+                    | Row _, 0 -> held
+                    | Row _, _ -> held |> Hand.leapt false turned
+                    | (Volume _ | Amount _), _ -> held |> Hand.nudged false 0 turned
+                    | Place _, _ -> held |> Hand.leapt false turned
+                    | (Shaped _ | Ringed _ | Laid _), _ -> held |> Hand.nudged false 0 turned
+                    | Stepped grid, _ when grid.Sort = Notes -> held |> Hand.dabbing (Grid.dabbed (Dab.Octave turned))
+                    | Stepped _, _ -> held |> Hand.nudged false 0 turned
+                    | Note _, 1 -> held |> Hand.touching Higher
+                    | Note _, -1 -> held |> Hand.touching Lower
+                    | Note _, _ -> held)
+
+                keepFader ())
+
+            track
+
+        let raising withKeys found =
+            match found, script.TryGetCursorCell() with
+            | Some found, (true, column, line) ->
+                shutFader ()
+                let page = under.Bounds
+
+                let wide, high, help =
+                    match found with
+                    | Place _ -> domeWide, domeHigh + 2, "←→↑↓ PgUp PgDn  Tab view  Esc undoes"
+                    | Amount _ when Hand.timed found -> faderWide, 7, "←→ moves  t taps  Enter keeps  Esc undoes"
+                    | Amount _ when (found |> Hand.grooving (text ())).IsSome -> faderWide, 8, "←→ moves  Enter keeps  Esc undoes"
+                    | Volume _
+                    | Amount _ -> faderWide, 5, "←→ moves  Enter keeps  Esc undoes"
+                    | Note key when key |> Key.takes Accent -> keyboardWide, 8, "←→ note  ↑↓ octave  ! ~ .  F3 text"
+                    | Note _ -> keyboardWide, 7, "←→↑↓ note  . off  Del ×  F3 row"
+                    | Laid suite -> suiteWide, 3 + (suite |> suited |> List.map _.Down |> List.max) |> max 10, "←→ goes  PgUp PgDn moves  ↑↓ changes  Space twice  Del"
+                    | Ringed _ -> ringWide, ringHigh + 2, "←→ turns  ↑↓ hits  PgUp PgDn steps  Esc"
+                    | Shaped _ -> curveWide, curveHigh + 4, "←→↑↓ moves  Tab next point  Esc undoes"
+                    | Stepped grid ->
+                        let columns, lines = grid |> spread page.Width page.Height
+                        columns, lines + 2, "←→↑↓ moves  Space sets  Del ×  Esc undoes"
+                    | Row roll -> 5 + 10 * Roll.channels roll |> max 48 |> min (page.Width - 4), page.Height - 2 |> min 26, "←→↑↓ Tab  z–m q–u notes  . off  Del ×  Esc undoes"
+
+                let dialog = Dialog(track ())
+                let cross = TextBlock " × "
+                cross.PointerPressedRouted.AddHandler(fun _ event -> event.Handled <- true)
+
+                cross.PointerReleasedRouted.AddHandler(fun _ event ->
+                    event.Handled <- true
+                    arrived.Enqueue shutFader)
+
+                match Slab.corner with
+                | Corner.Left -> dialog.Title <- HStack(cross, TextBlock(Hand.title found))
+                | Corner.Right ->
+                    dialog.Title <- TextBlock(Hand.title found)
+                    dialog.TopRightText <- cross
+
+                dialog.BottomLeftText <- TextBlock help
+                dialog.IsModal <- false
+                dialog.IsResizable <- false
+                dialog.Width <- Nullable(wide + 2)
+                dialog.Height <- Nullable high
+
+                let left, top =
+                    match Hand.rowed found, line + 1 + high <= page.Height - 2 with
+                    | true, _ -> 1, max 0 ((page.Height - high) / 2)
+                    | false, true -> column - 16, line + 1
+                    | false, false -> column - 16, max 0 (line - high)
+
+                dialog.Left <- Nullable(left |> min (page.Width - wide - 5) |> max 0)
+                dialog.Top <- Nullable top
+
+                grip := found |> Hand.placing Perch.turned |> Some
+                keyed := withKeys
+                closing := dialog.Close
+                offer None
+                kept.Value <- { kept.Value with Moment = now (); Resting = None }
+                dialog.Show()
+                script.App |> Option.ofObj |> Option.iter (fun app -> app.Focus script)
+                ask ()
+            | Some _, (false, _, _)
+            | None, _ -> shutFader ()
+
+        let widen () =
+            raising true (!grip |> Option.map (Hand.widened (text ())))
+
+        raised := widen
+
+        let openFader withKeys =
+            let text = text ()
+            let found = Hand.at text (caret ())
+
+            match found, !grip with
+            | Some found, Some held when (held |> Hand.joined found).IsSome || Hand.whole held && (held |> Hand.joined (Hand.widened text found)).IsSome ->
+                match withKeys && !keyed && Hand.spelt held && not (Hand.whole held) with
+                | true -> widen ()
+                | false ->
+                    move (fun held -> held |> Hand.joined found |> Option.orElse (held |> Hand.joined (Hand.widened text found)) |> Option.defaultValue held)
+                    keyed := withKeys || !keyed && Hand.whole held
+            | _, _ -> raising withKeys found
+
+        script.PointerReleasedRouted.AddHandler(fun _ event ->
+            let across, down = event.UiX, event.UiY
+
+            arrived.Enqueue(fun () ->
+                match script.TryGetCursorCell() with
+                | true, column, line when line = down && (column = across || Hand.at (text ()) (caret ()) |> Option.exists Hand.rowed) -> openFader false
+                | true, _, _
+                | false, _, _ -> shutFader ()))
+
+        let onHeld fits name gesture needsKeys act =
+            Command(
+                Id = $"fandango.fader.{name}",
+                LabelMarkup = name,
+                Gesture = Nullable gesture,
+                Presentation = CommandPresentation.None,
+                CanExecute = (fun _ -> open' () && !grip |> Option.exists fits && (!keyed || not needsKeys)),
+                ConsumesGestureWhenUnavailable = false,
+                Execute = (fun _ -> act ())
+            )
+            |> script.AddCommand
+            |> ignore
+
+        let onFader name = onHeld (fun _ -> true) name
+
+        let act change () =
+            move change
+
+            match !grip |> Option.exists Hand.prompt with
+            | true -> keepFader ()
+            | false -> ()
+
+        for name, key, across, up in [ "right", TerminalKey.Right, 1, 0; "up", TerminalKey.Up, 0, 1; "left", TerminalKey.Left, -1, 0; "down", TerminalKey.Down, 0, -1 ] do
+            onFader name (KeyGesture(key = key)) true (act (Hand.nudged false across up))
+            onFader $"{name}Finely" (KeyGesture(key = key, modifiers = TerminalModifiers.Shift)) true (act (Hand.nudged true across up))
+
+        for name, key, up in [ "leapUp", TerminalKey.PageUp, 1; "leapDown", TerminalKey.PageDown, -1 ] do
+            onFader name (KeyGesture(key = key)) true (act (Hand.leapt false up))
+            onFader $"{name}Finely" (KeyGesture(key = key, modifiers = TerminalModifiers.Shift)) true (act (Hand.leapt true up))
+
+        onHeld Hand.rowed "nextChannel" (KeyGesture(key = TerminalKey.Tab)) true (act (Hand.rolling (Roll.beyond 1)))
+        onHeld Hand.rowed "lastChannel" (KeyGesture(key = TerminalKey.Tab, modifiers = TerminalModifiers.Shift)) true (act (Hand.rolling (Roll.beyond -1)))
+        onHeld Hand.clearing "empty" (KeyGesture(key = TerminalKey.Delete)) true (act (Hand.touching Clear))
+        onHeld Hand.clearing "emptyBack" (KeyGesture(key = TerminalKey.Backspace)) true (act (Hand.touching Clear))
+        onHeld Hand.rowed "wipe" (KeyGesture(key = TerminalKey.Delete, modifiers = TerminalModifiers.Shift)) true (act (Hand.rolling (Roll.poked Poke.Wipe)))
+        onHeld Hand.turns "turn" (KeyGesture(key = TerminalKey.Tab)) true (act Hand.turning)
+        onFader "keep" (KeyGesture(key = TerminalKey.Enter)) true shutFader
+
+        onFader "undo" (KeyGesture(key = TerminalKey.Escape)) false (fun () ->
+            move Hand.putBack
+            shutFader ())
+
+        bound "fader" (KeyGesture(key = TerminalKey.F3)) (fun () -> openFader true)
         bound "songs" (KeyGesture(key = TerminalKey.F2)) offerSongs
         bound "play" (KeyGesture(key = TerminalKey.F5)) play
         bound "stop" (KeyGesture(key = TerminalKey.F6)) stop
@@ -1064,6 +2663,7 @@ module TextDesk =
         bound "open" (KeyGesture(ch = TerminalChar.CtrlO, modifiers = TerminalModifiers.Ctrl)) fetch
         bound "save" (KeyGesture(ch = TerminalChar.CtrlS, modifiers = TerminalModifiers.Ctrl)) (fun () -> save false ignore)
         bound "saveElsewhere" (KeyGesture(key = TerminalKey.F7)) (fun () -> save true ignore)
+        bound "notation" (KeyGesture(key = TerminalKey.F8)) offerNotations
         bound "new" (KeyGesture(ch = TerminalChar.CtrlN, modifiers = TerminalModifiers.Ctrl)) (fun () -> freely (fun () -> put Paper.blank))
         bound "leave" (KeyGesture(ch = TerminalChar.CtrlQ, modifiers = TerminalModifiers.Ctrl)) (fun () -> freely (fun () -> finished := true))
         inMenu "up" TerminalKey.Up _.Keyed (fun menu -> menu |> Menu.step -1 |> Some |> offer)
@@ -1078,9 +2678,27 @@ module TextDesk =
             | Answers -> become (Studio.says "")
             | Songs
             | Files
+            | Notations
             | Steps -> ())
 
-        let top = surface (fun wide _ -> board () |> above wide (not (changed ())))
+        let system wide =
+            match wide >= 100 with
+            | true -> $"Notation {Notation.title !notation} ▾"
+            | false -> $"{Notation.title !notation} ▾"
+
+        let top =
+            surface (fun wide _ ->
+                let system = system wide
+                let free = wide - String.length system - 1
+                stroke free 0 Plain system :: (board () |> above (free - 1) (not (changed ()))))
+
+        top.PointerReleasedRouted.AddHandler(fun _ event ->
+            match event.LocalX >= top.Bounds.Width - 1 - String.length (system top.Bounds.Width) with
+            | true ->
+                event.Handled <- true
+                arrived.Enqueue offerNotations
+            | false -> ())
+
         top.MinHeight <- 1
         top.MaxHeight <- 1
 
@@ -1118,11 +2736,12 @@ module TextDesk =
                 | Some menu ->
                     match menu.Offering, script.TryGetCursorCell() with
                     | Steps, (true, column, line) ->
-                        let ghost = menu |> Menu.ghost (now ())
+                        let ghost = menu |> Menu.ghost (now ()) |> Notation.told !notation
 
                         stroke column line Quiet (cut (max 0 (wide - column)) ghost)
-                        :: listed wide high column line menu
+                        :: (menu |> Menu.told !notation |> listed wide high column line)
                     | Steps, (false, _, _) -> []
+                    | Notations, _ -> menu |> listed wide high wide 0
                     | Songs, _
                     | Files, _
                     | Answers, _ -> menu |> listed wide high 1 0)
@@ -1131,7 +2750,7 @@ module TextDesk =
         async { Studio.rehearsed () } |> Async.Start
         names.Ask { Opens = []; Text = ""; Offset = 0 } |> Async.Ignore |> Async.Start
 
-        let root = ZStack(DockLayout(top, middle, bottom), over)
+        let root = ZStack(under, DockLayout(top, middle, bottom), over)
         root.SetStyle Theme.Terminal
 
         { Root = root

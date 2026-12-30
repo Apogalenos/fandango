@@ -14,9 +14,20 @@
     <Compile Include="OfferTests.fs" />
     <Compile Include="ForesightTests.fs" />
     <Compile Include="CellsTests.fs" />
+    <Compile Include="FaderTests.fs" />
+    <Compile Include="KeyTests.fs" />
+    <Compile Include="CurveTests.fs" />
+    <Compile Include="GrooveTests.fs" />
+    <Compile Include="SuiteTests.fs" />
+    <Compile Include="RollTests.fs" />
+    <Compile Include="GridTests.fs" />
+    <Compile Include="PerchTests.fs" />
+    <Compile Include="RouteTests.fs" />
     <Compile Include="SongFileTests.fs" />
     <Compile Include="MotionTests.fs" />
     <Compile Include="BoardTests.fs" />
+    <Compile Include="NotationTests.fs" />
+    <Compile Include="DomeTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

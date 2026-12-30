@@ -201,3 +201,37 @@ let ``a part is on one way at a time`` () =
     let part = "e4 e4 e4 e4" |> Notes.on Sounds.pluck |> Part.placeEach [ Place.left; Place.left; Place.right ]
     let track = [ [ part ] |> Bars.together 1<bar> ] |> named [ [ "tune" ] ]
     Assert.Equal<(float * float) list>([ 0.0, 2.0; 2.0, 3.0; 3.0, 4.0 ], track.Travels["tune"] |> Travel.legs |> List.map (fun leg -> leg.From, leg.Until))
+
+/// <summary>
+/// A note played as a person would is struck some thousandths of a second off its beat, and goes on its own way: seven of them at 120 beats a minute are 0.014 beats.
+/// </summary>
+[<Fact>]
+let ``a note played a little early or late keeps its own place`` () =
+    let part = "e4 e4 e4 e4" |> Notes.on Sounds.pluck |> Part.humanise 7<ms> 100<pct> |> Part.placeEach [ Place.left; Place.right ]
+    let track = [ [ part ] |> Bars.together 1<bar> ] |> named [ [ "tune" ] ]
+    let found = heard 0 track
+    Assert.True(found |> List.mapi (fun beat (struck, _) -> abs (struck - float beat) <= 0.014) |> List.forall id, $"{found}")
+    Assert.Equal<(int * int * int) list>([ left; right; left; right ], found |> List.map snd)
+
+/// <summary>
+/// The notes of a volume are found by asking the same song for a number nobody writes in its place. A volume further out overrides it.
+/// </summary>
+[<Fact>]
+let ``the notes a volume belongs to are found`` () =
+    let song inner =
+        let tune = [ A3; E4 ] |> Notes.on Sounds.pluck |> Part.volume inner
+
+        [ [ tune; [ A3 ] |> Notes.on Sounds.pluck ] |> Bars.together 1<bar>
+          [ tune |> Part.volume -3.0<dB>; [ A3 ] |> Notes.on Sounds.pluck ] |> Bars.together 1<bar>
+          [ [ A3 ] |> Notes.on Sounds.pluck; tune ] |> Bars.together 1<bar> ]
+        |> Song.inOrder 120.0<bpm>
+        |> Track.cut [ [ "tune"; "bass" ]; [ "tune"; "bass" ]; [ "bass"; "tune" ] ]
+
+    match song -9.0<dB>, song Stage.sought with
+    | Ok written, Ok asked ->
+        let found = asked |> Track.playedAt (float Stage.sought)
+        let struck = written.Onsets |> List.indexed |> List.filter (fst >> found.Contains) |> List.map (fun (_, (voice, _)) -> voice)
+        Assert.True(asked.Onsets |> Track.alike written.Onsets)
+        Assert.Equal<int list>([ 0; 0; 5; 5 ], struck)
+        Assert.Empty(written |> Track.playedAt (float Stage.sought))
+    | written, asked -> failwith $"{written} {asked}"

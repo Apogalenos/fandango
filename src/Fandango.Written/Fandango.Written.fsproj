@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fandango.Session" />
+    <InternalsVisibleTo Include="Fandango.Scene" />
     <InternalsVisibleTo Include="Fandango.Lowering" />
     <InternalsVisibleTo Include="Fandango.Written.Tests" />
     <InternalsVisibleTo Include="Fandango.Lowering.Tests" />

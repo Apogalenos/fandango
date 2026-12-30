@@ -18,7 +18,8 @@ module Placing =
     /// </summary>
     /// <param name="spot">The spot.</param>
     /// <returns>The point.</returns>
-    let private pointOf spot = Point.saturated spot.Right spot.Above -spot.Front
+    /// <example><code>{ Right = -1.0; Front = 0.0; Above = 0.0 } |> Placing.pointOf</code></example>
+    let pointOf spot = Point.saturated spot.Right spot.Above -spot.Front
 
     /// <summary>
     /// The sample at which each note of a passage is gone.
@@ -87,6 +88,33 @@ module Placing =
             |> List.map (fun at -> at * 1L<sample>, RampPlace(note, pointOf (spot (at + step)), step * 1L<sample>))
 
     /// <summary>
+    /// How loud the engine is to make each note of a passage, beside what is written in its sound.
+    /// </summary>
+    /// <param name="loudspeakers">How many loudspeakers there are.</param>
+    /// <param name="decibels">How much louder the notes are to be than they are written.</param>
+    /// <returns>The level.</returns>
+    /// <example><code>0.0 |> Placing.level 2</code></example>
+    let level loudspeakers decibels =
+        let whole =
+            match loudspeakers > 1 with
+            | true -> sqrt 2.0f
+            | false -> 1.0f
+
+        whole * float32 (10.0 ** (decibels / 20.0))
+
+    /// <summary>
+    /// What belongs to the note struck nearest to a beat.
+    /// </summary>
+    /// <param name="struck">The beat.</param>
+    /// <param name="notes">The beat each note is struck at, and what belongs to it.</param>
+    /// <returns>What belongs to it, or nothing when there is no note.</returns>
+    /// <example><code>[ 0.0, "one"; 1.0, "two" ] |> Placing.nearest 0.9</code></example>
+    let nearest struck notes =
+        match notes with
+        | [] -> None
+        | _ -> notes |> List.minBy (fun (beat, _) -> abs (beat - struck)) |> snd |> Some
+
+    /// <summary>
     /// A passage with every note put where it is heard from.
     /// </summary>
     /// <param name="loudspeakers">How many loudspeakers there are.</param>
@@ -103,12 +131,7 @@ module Placing =
         let ends = endings making
         let through = routed making
 
-        let wayAt at =
-            match ways with
-            | [] -> None
-            | _ ->
-                let struck = start + float at / beat
-                ways |> List.minBy (fun (beat, _) -> abs (beat - struck)) |> snd |> Some
+        let wayAt at = ways |> nearest (start + float at / beat)
 
         let started sound note arguments at =
             match wayAt at, Set.contains note through, loudspeakers > 2 with
@@ -119,7 +142,7 @@ module Placing =
 
         let levelled note =
             match loudspeakers > 1 with
-            | true -> [ SetLevel(TargetInstance note, sqrt 2.0f) ]
+            | true -> [ SetLevel(TargetInstance note, level loudspeakers 0.0) ]
             | false -> []
 
         let moved note at =
@@ -138,5 +161,42 @@ module Placing =
                 | other -> [ event.At, event.Sequence, other ])
             |> List.sortBy (fun (at, sequence, _) -> at, sequence)
             |> List.mapi (fun index (at, _, one) -> { At = at; Sequence = int64 index + 1L; Event = one })
+
+        { making with Events = events }
+
+    /// <summary>
+    /// Which note of the song each note of a passage is that has a place.
+    /// </summary>
+    /// <param name="beat">The samples of a beat.</param>
+    /// <param name="start">The beat of the song that the bar starts at.</param>
+    /// <param name="notes">The beat each note of the song is struck at, and what belongs to it.</param>
+    /// <param name="making">The passage, placed.</param>
+    /// <returns>The number of each note in the passage, and what belongs to it.</returns>
+    /// <example><code>Making.nothing |> Placing.callers 24000.0 0.0 [ 0.0, "one" ]</code></example>
+    let callers beat start notes making =
+        making.Events
+        |> List.choose (fun event ->
+            match event.Event with
+            | StartPlaced(_, InstanceId note, _, _) -> notes |> nearest (start + float event.At / beat) |> Option.map (fun found -> note, found)
+            | _ -> None)
+
+    /// <summary>
+    /// A passage whose notes are all louder or softer than they are written.
+    /// </summary>
+    /// <param name="loudspeakers">How many loudspeakers there are.</param>
+    /// <param name="decibels">How much louder.</param>
+    /// <param name="making">The passage, placed.</param>
+    /// <returns>The passage.</returns>
+    /// <example><code>Making.nothing |> Placing.louder 2 3.0</code></example>
+    let louder loudspeakers decibels making =
+        let events =
+            making.Events
+            |> List.collect (fun event ->
+                match event.Event with
+                | StartInstance(_, note, _)
+                | StartPlaced(_, note, _, _) -> [ event; { event with Event = SetLevel(TargetInstance note, level loudspeakers decibels) } ]
+                | SetLevel _ -> []
+                | _ -> [ event ])
+            |> List.mapi (fun index event -> { event with Sequence = int64 index + 1L })
 
         { making with Events = events }

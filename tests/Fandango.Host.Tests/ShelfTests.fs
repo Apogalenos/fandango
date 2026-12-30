@@ -150,3 +150,14 @@ let ``no example song shows its first lines or writes a file of sound`` () =
     for title, score in Desk.songs do
         Assert.True(List.isEmpty (unwanted score.Body), $"{title}: {unwanted score.Body}")
         Assert.Contains("open Fonia.Patch", score.Opens)
+
+/// <summary>
+/// Only a song that the desk offers is prepared before it is played: a file from elsewhere runs nothing until it is asked to, whatever its name.
+/// </summary>
+[<Fact>]
+let ``only a song of the list is prepared ahead`` () =
+    let title, score = List.head Desk.songs
+    let listed = score |> Paper.unfiled title
+    Assert.Equal(Some score, listed |> Shelf.ahead Desk.songs score.Body)
+    Assert.Equal(None, score |> Paper.filed $"/elsewhere/{title}.fandango" |> Shelf.ahead Desk.songs score.Body)
+    Assert.Equal(None, Paper.blank |> Shelf.ahead Desk.songs "")

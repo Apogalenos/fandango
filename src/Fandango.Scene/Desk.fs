@@ -50,7 +50,7 @@ module Desk =
         | Error fault -> invalidOp $"The example song {file} cannot be read: {fault}"
 
     let songs =
-        [ "Magnet Weather"; "Seven Lanterns Down"; "Copper Orchard"; "Salt Arithmetic"; "Little Acid"; "Little Arpeggio"; "Little Anthem"; "Little Dancefloor" ]
+        [ "Magnet Weather"; "Seven Lanterns Down"; "Copper Orchard"; "Salt Arithmetic"; "Happy Birthday"; "Little Acid"; "Little Arpeggio"; "Little Anthem"; "Little Dancefloor" ]
         |> List.map sample
 
     let samples = songs |> List.map (fun (title, score) -> { Title = title; Text = score.Body })

@@ -301,7 +301,7 @@ let ``an unknown sample leaves the desk as it opens`` () =
 let ``every sample is a song and the names do not repeat`` () =
     let titles = Desk.samples |> List.map _.Title
     Assert.Equal(List.length titles, titles |> List.distinct |> List.length)
-    Assert.Equal(8, List.length titles)
+    Assert.Equal(9, List.length titles)
     Assert.True(Desk.samples |> List.forall (fun sample -> sample.Text.Contains "Song.inOrder"))
 
 [<Fact>]

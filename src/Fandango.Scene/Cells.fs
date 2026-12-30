@@ -7,7 +7,7 @@ open System.Text.RegularExpressions
 /// The columns of a cell of a tracker page.
 /// </summary>
 [<RequireQualifiedAccess>]
-type private Slot =
+type Slot =
     | Pitch
     | Voice
     | Volume
@@ -30,6 +30,25 @@ type private CellPlace =
         Beyond: string
     }
 
+/// <summary>
+/// The note column of one cell of a tracker page.
+/// </summary>
+type PitchCell =
+    {
+        /// The character of the script it starts at, from nought.
+        From: int
+        /// What it says: a note, an empty field, or a note's end.
+        Sign: string
+        /// The other columns of the cell, from the comma to the bracket.
+        Beside: string
+        /// What the same channel says in the rows above, the nearest first.
+        Above: string list
+        /// What it says in the rows below.
+        Below: string list
+        /// The channel, counted from one.
+        Channel: int
+    }
+
 module Cells =
 
     let private slots = [ Slot.Pitch; Slot.Voice; Slot.Volume; Slot.Effect ]
@@ -49,6 +68,8 @@ module Cells =
               for name in [ "c_"; "cs"; "db"; "d_"; "ds"; "eb"; "e_"; "f_"; "fs"; "gb"; "g_"; "gs"; "ab"; "a_"; "as"; "bb"; "b_" ] do
                   $"{name}{octave}" ]
         |> List.filter (fun name -> not (List.contains name [ "gs9"; "ab9"; "a_9"; "as9"; "bb9"; "b_9" ]))
+
+    let private quiet = [ "___"; "__"; "off"; "cut" ]
 
     let private volumes = [ 64 .. -1 .. 0 ] |> List.map (fun loud -> $"v%02d{loud}")
 
@@ -80,6 +101,20 @@ module Cells =
         [ for found in cell.Matches line -> [ for group in 1..4 -> found.Groups[group].Value.Trim() ] ]
 
     /// <summary>
+    /// What stands in the note columns of a row of a tracker page.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>Each sign and where it begins in the line, in order. None, for a line that is no row.</returns>
+    /// <example><code>"[ (a_2, ba, ___, ___), (___, __, ___, ___)" |> Cells.pitched</code></example>
+    let pitched line =
+        match rowed line with
+        | false -> []
+        | true ->
+            [ for found in cell.Matches line ->
+                  let sign = found.Groups[1]
+                  sign.Index + sign.Length - sign.Value.TrimStart().Length, sign.Value.Trim() ]
+
+    /// <summary>
     /// The rows that touch a line, above it and below it.
     /// </summary>
     /// <param name="number">The line, from nought.</param>
@@ -91,12 +126,141 @@ module Cells =
         above |> List.map cells, below |> List.map cells
 
     /// <summary>
+    /// The note column that stands at a character of a script.
+    /// </summary>
+    /// <param name="text">The script.</param>
+    /// <param name="character">The character, from nought.</param>
+    /// <returns>The column of its cell. Nothing beside it, and nothing for a hit, which has no note.</returns>
+    /// <example><code>4 |> Cells.pitchAt "[ (a_2, ba, ___, ___) ]"</code></example>
+    let pitchAt text character =
+        let text = string text
+        let begins = 1 + text.LastIndexOf('\n', max 0 (min character (String.length text) - 1))
+        let line = text.Substring(begins).Split('\n')[0]
+
+        [ for found in cell.Matches line -> found ]
+        |> List.indexed
+        |> List.tryPick (fun (channel, found) ->
+            let written = found.Groups[1].Value
+            let sign = written.Trim()
+            let from = begins + found.Groups[1].Index + String.length written - String.length (written.TrimStart())
+
+            match from <= character && character <= from + String.length sign, List.contains sign (quiet @ pitches) with
+            | true, true ->
+                let lines = text.Split '\n' |> List.ofArray
+                let number = text.Substring(0, begins) |> Seq.filter ((=) '\n') |> Seq.length
+                let above, below = lines |> around number
+                let same = List.choose (List.tryItem channel >> Option.bind List.tryHead)
+
+                Some
+                    { From = from
+                      Sign = sign
+                      Beside = found.Value.Substring(found.Groups[2].Index - found.Index - 1).TrimEnd ')'
+                      Above = same above
+                      Below = same below
+                      Channel = channel + 1 }
+            | _, _ -> None)
+
+    /// <summary>
     /// The voices a script binds for its pages.
     /// </summary>
     /// <param name="text">The script.</param>
     /// <returns>The names, in order.</returns>
-    let private voices text =
+    /// <example><code>"let ba = Synths.tightBass |> Tracker.voice" |> Cells.voices</code></example>
+    let voices text =
         [ for found in Regex.Matches(text, @"(?m)^let\s+(\w+)\s*=.*Tracker\.voice") -> found.Groups[1].Value ]
+
+    /// <summary>
+    /// The page that a character of a script stands in: the rows above and below it that follow each other without a gap.
+    /// </summary>
+    /// <param name="text">The script.</param>
+    /// <param name="character">The character, from nought.</param>
+    /// <returns>Where the first cell begins, and the text from there to the end of the last cell. Nothing outside a page.</returns>
+    /// <example><code>4 |> Cells.pageAt "[ (a_2, ba, ___, ___), (hit, ki, ___, ___) ]"</code></example>
+    let pageAt text character =
+        let lines = (string text).Split '\n' |> List.ofArray
+        let starts = lines |> List.scan (fun at line -> at + String.length line + 1) 0
+        let number = (starts |> List.findIndexBack (fun start -> start <= max 0 character)) |> min (List.length lines - 1)
+
+        let opens line =
+            let line = string line
+            line.Contains '[' && line.IndexOf '[' < line.IndexOf '('
+
+        let above = lines |> List.truncate number |> List.rev |> List.takeWhile rowed
+        let below = lines |> List.skip (number + 1) |> List.takeWhile (fun line -> rowed line && not (opens line))
+
+        match rowed lines[number], opens lines[number], above |> List.tryFindIndex opens with
+        | false, _, _ -> None
+        | true, first, begun ->
+            let back =
+                match first, begun with
+                | true, _ -> 0
+                | false, Some index -> index + 1
+                | false, None -> List.length above
+
+            let top, foot = number - back, number + List.length below
+            let from = starts[top] + lines[top].IndexOf '('
+            let until = starts[foot] + lines[foot].LastIndexOf ')' + 1
+            Some(from, (string text).Substring(from, until - from))
+
+    /// <summary>
+    /// The cells of a page, each as what stands in its four columns.
+    /// </summary>
+    /// <param name="page">The text of the page, from its first cell to its last.</param>
+    /// <returns>The rows. Nothing, when the rows are not all as long, or something else than a comma stands between two cells.</returns>
+    /// <example><code>"(a_2, ba, ___, ___), (hit, ki, ___, ___)" |> Cells.read</code></example>
+    let read page =
+        let lines = (string page).Split '\n'
+        let rows = lines |> Array.map (cells >> Array.ofList)
+
+        let tidy line =
+            let found = [ for found in cell.Matches line -> found.Index, found.Index + found.Length ]
+            found |> List.pairwise |> List.forall (fun ((_, ends), (starts, _)) -> (string line).Substring(ends, starts - ends).Trim() = ",")
+
+        match lines |> Array.forall tidy, rows |> Array.map Array.length |> Array.distinct with
+        | true, [| count |] when count > 0 -> Some rows
+        | _, _ -> None
+
+    /// <summary>
+    /// A page with other words in one of its cells. When the cell is not as long as it was, every channel is brought in line again.
+    /// </summary>
+    /// <param name="row">The row, from nought.</param>
+    /// <param name="channel">The channel, from nought.</param>
+    /// <param name="words">What its four columns are to say.</param>
+    /// <param name="page">The text of the page.</param>
+    /// <returns>The text.</returns>
+    /// <example><code>"(a_2, ba, ___, ___), (hit, ki, ___, ___)" |> Cells.rewritten 0 0 [ "c_3"; "ba"; "___"; "___" ]</code></example>
+    let rewritten row channel words page =
+        let joined words = "(" + String.concat ", " words + ")"
+        let lines = (string page).Split '\n'
+        let old = (cell.Matches lines[row])[channel]
+        let fresh = joined words
+
+        let put index line =
+            match index = row with
+            | true -> (string line).Remove(old.Index, old.Length).Insert(old.Index, fresh)
+            | false -> line
+
+        let changed = lines |> Array.mapi put
+
+        match String.length fresh = old.Length with
+        | true -> changed |> String.concat "\n"
+        | false ->
+            let rows = changed |> Array.map (cells >> List.map joined)
+            let wide = rows |> List.ofArray |> List.transpose |> List.map (List.map String.length >> List.max)
+
+            let aligned line held =
+                let line = string line
+                let starts, ends = line.IndexOf '(', line.LastIndexOf ')' + 1
+                let last = List.length held - 1
+
+                let set index (text, room) =
+                    match index = last with
+                    | true -> text
+                    | false -> (text + ",").PadRight(room + 2)
+
+                line.Substring(0, starts) + (List.zip held wide |> List.mapi set |> String.concat "") + line.Substring ends
+
+            Array.map2 aligned changed rows |> String.concat "\n"
 
     /// <summary>
     /// What a column may hold, the likeliest first.

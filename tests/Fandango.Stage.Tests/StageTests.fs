@@ -285,6 +285,33 @@ let ``a song with a fault does not stop what sounds`` () =
     Assert.Equal("END", await "END")
 
 /// <summary>
+/// A song that is foreseen opens no device and says nothing, not even its fault. It sounds when it is asked for, once or again, and not after it was dropped.
+/// </summary>
+[<Fact>]
+let ``a song that is foreseen is silent until it is asked for`` () =
+    let stage, await = rehearsal [ 44100; 44100 ]
+    let quietly beginning =
+        stage.Settle()
+        Assert.Equal("END", await "")
+        stage.Begin()
+        Assert.StartsWith(beginning, await beginning)
+
+    [] |> Song.inOrder 120.0<bpm> |> stage.Foresee 44100 []
+    quietly "FAULT"
+    song [ A3; E4 ] 240.0<bpm> |> stage.Foresee 44100 [ [ "tune" ] ]
+    quietly "PLAY 240000000 44100"
+    stage.Hush()
+    await "HUSHED" |> ignore
+    stage.Begin()
+    Assert.StartsWith("PLAY 240000000 44100", await "PLAY")
+    stage.Hush()
+    await "HUSHED" |> ignore
+    stage.Forget()
+    stage.Begin()
+    stage.Settle()
+    Assert.Equal("END", await "")
+
+/// <summary>
 /// The largest sample of one channel in the seconds before a moment and after it.
 /// </summary>
 /// <param name="channels">The channels.</param>
@@ -399,3 +426,189 @@ let ``the way of a part is told before the song begins`` () =
     Assert.Equal("WAY 1 0 4000000 0 STAY -1000 0 0", told (Part.at Place.left) "WAY")
     Assert.Equal("WAY 1 0 4000000 0 AGAIN TURN 8000000 0 -250 0 0 1000 0", told (Part.circle 2<bar>) "WAY")
     Assert.Equal("WAY 1 0 4000000 0 CROSS 16000000 0 5000 0 0 1000 0", told (Part.path (Path.line Place.far Place.near 4<bar>)) "WAY")
+
+/// <summary>
+/// A song of one steady part and one that is far softer, each two bars long.
+/// </summary>
+/// <param name="decibels">The volume of the steady part.</param>
+/// <returns>The song.</returns>
+let private held decibels =
+    let steady = Synth.sine Port.pitch |> Synth.level 0.25
+    [ [ [ A3 ] |> Notes.on steady |> Part.volume decibels; [ A3 ] |> Notes.on steady |> Part.volume -60.0<dB> ] |> Bars.together 2<bar> ] |> Song.inOrder 120.0<bpm>
+
+/// <summary>
+/// What a stage gives a device of two channels for a song whose volume is moved by hand once it sounds.
+/// </summary>
+/// <param name="act">What the hand does, given the stage and what waits for a line.</param>
+/// <returns>The blocks.</returns>
+let private handled act =
+    let stage, await, blocks = recorded (fun _ -> PlaysAsAsked) 2 [ 48000 ]
+    let names = [ [ "tune"; "bass" ] ]
+    held -20.0<dB> |> stage.Hear names
+    await "PLAY" |> ignore
+    held Stage.sought |> stage.Reach names
+    Assert.Equal("REACH 2", await "REACH")
+    act stage await
+    await "END" |> ignore
+    blocks
+
+/// <summary>
+/// Raised by twenty decibels while its note sounds, a part is ten times as loud a moment later, in the bar that follows too. The other part, a hundredth as loud, is not moved: 0.1 and 0.001 are 0.101, and 1 and 0.001 are 1.001.
+/// </summary>
+[<Fact>]
+let ``a volume that is moved is heard at once and in the bars that follow`` () =
+    let blocks = handled (fun stage _ -> stage.Move(Loudness 0.0<dB>))
+    let before, during, after = loudest 2 0 0.15 blocks, loudest 2 0 1.5 blocks, loudest 2 0 3.0 blocks
+    let written = loudest 2 0 1.5 (handled (fun _ _ -> ()))
+    Assert.True(before < 1.05 * during)
+    Assert.Equal(1.001 / 0.101, during / written, 2)
+    Assert.Equal(1.001 / 0.101, after / written, 2)
+
+/// <summary>
+/// How much louder a song given after the hand let go is than the one the hand moved, measured near its end.
+/// </summary>
+/// <param name="decibels">The volume the song given says.</param>
+/// <returns>The ratio.</returns>
+let private rewritten decibels =
+    let blocks =
+        handled (fun stage await ->
+            stage.Move(Loudness 0.0<dB>)
+            held decibels |> stage.Hear [ [ "tune"; "bass" ] ]
+            await "PLAY" |> ignore)
+        |> List.ofSeq
+
+    let before = blocks |> loudest 2 0 1.5
+    let ends = float (512 * List.length blocks) / 48000.0
+    (blocks |> loudest 2 0 (ends - 1.0)) / before
+
+/// <summary>
+/// The song given when the hand lets go says the volume the hand left, so nothing is heard of the change from one to the other.
+/// </summary>
+[<Fact>]
+let ``the song written when the hand lets go is as loud as the hand left it`` () =
+    Assert.Equal(1.0, rewritten 0.0<dB>, 2)
+
+/// <summary>
+/// A volume typed after the hand let go is the one that is heard: 0.1 and 0.001 after 1 and 0.001.
+/// </summary>
+[<Fact>]
+let ``a song given after the hand let go says its own volume`` () =
+    Assert.Equal(0.101 / 1.001, rewritten -20.0<dB>, 2)
+
+/// <summary>
+/// A song with other notes than the one that sounds says nothing about its volumes.
+/// </summary>
+[<Fact>]
+let ``no volume is found in a song with other notes`` () =
+    let stage, await = rehearsal [ 44100 ]
+    song [ A3; E4 ] 240.0<bpm> |> stage.Hear [ [ "tune" ] ]
+    await "PLAY" |> ignore
+    song [ A3; E4; G4 ] 240.0<bpm> |> stage.Reach [ [ "tune" ] ]
+    Assert.Equal("REACH 0", await "REACH")
+    stage.Hush()
+
+/// <summary>
+/// Requests come without a pause until the song has ended: were the bars looked after only between two requests, it never would.
+/// </summary>
+[<Fact>]
+let ``a hand that never rests holds no bar back`` () =
+    let stage, await = rehearsal [ 44100 ]
+    song [ A3; E4 ] 240.0<bpm> |> stage.Hear [ [ "tune" ] ]
+    await "PLAY" |> ignore
+    let resting = new ManualResetEventSlim false
+
+    let hand =
+        Task.Run(fun () ->
+            let rec move () =
+                match resting.IsSet with
+                | true -> ()
+                | false ->
+                    stage.Move(Loudness -3.0<dB>)
+                    stage.Call 7
+                    Thread.SpinWait 2000
+                    move ()
+
+            move ())
+
+    Assert.Equal("END", await "END")
+    resting.Set()
+    hand.Wait()
+
+/// <summary>
+/// A second volume is taken in the hand before the song with the first one is heard: the first stays where it was left.
+/// </summary>
+[<Fact>]
+let ``a volume that was let go stays while another is held`` () =
+    let blocks =
+        handled (fun stage await ->
+            stage.Move(Loudness 0.0<dB>)
+            held -20.0<dB> |> stage.Reach [ [ "tune"; "bass" ] ]
+            Assert.Equal("REACH 0", await "REACH")
+            stage.Move(Loudness 12.0<dB>))
+
+    Assert.Equal(1.0, loudest 2 0 3.0 blocks / loudest 2 0 1.5 blocks, 2)
+
+/// <summary>
+/// Two bars of one steady part with a place, a note to each bar, and what the stage gives a device of two channels while the place is moved by hand.
+/// </summary>
+/// <param name="placed">Puts the part at a place.</param>
+/// <param name="notes">How many notes the place has.</param>
+/// <param name="act">What the hand does, given the stage and what waits for a line.</param>
+/// <returns>The blocks.</returns>
+let private led placed notes act =
+    let stage, await, blocks = recorded (fun _ -> PlaysAsAsked) 2 [ 48000 ]
+    let steady = Synth.sine Port.pitch |> Synth.level 0.25
+    let song place = [ [ [ A3 ] |> Notes.on steady |> placed place ] |> Bars.together 2<bar> ] |> Song.inOrder 120.0<bpm>
+    song Place.left |> stage.Hear [ [ "tune" ] ]
+    await "PLAY" |> ignore
+    song (Stage.elsewhere ||> Place.at) |> stage.Reach [ [ "tune" ] ]
+    Assert.Equal($"REACH {notes}", await "REACH")
+    act (fun spot -> Whereabouts spot |> stage.Move) (fun place -> song place |> stage.Hear [ [ "tune" ] ]) await
+    await "END" |> ignore
+    blocks
+
+/// <summary>
+/// Led from the left to the right while its note sounds, a part is heard there a moment later, in the bar that follows too, and as loud as it was.
+/// </summary>
+[<Fact>]
+let ``a place that is moved is heard at once and in the bars that follow`` () =
+    let blocks = led Part.at 2 (fun move _ _ -> move Place.right)
+    let sides second = loudest 2 0 second blocks, loudest 2 1 second blocks
+    let (leftBefore, _), (leftDuring, rightDuring), (leftAfter, rightAfter) = sides 0.15, sides 1.5, sides 3.0
+    Assert.True(leftBefore > 0.05)
+    Assert.True(rightDuring > 0.05 && leftDuring < 0.001, $"{leftDuring} {rightDuring}")
+    Assert.True(rightAfter > 0.05 && leftAfter < 0.001, $"{leftAfter} {rightAfter}")
+    Assert.Equal(1.0, rightAfter / rightDuring, 2)
+
+/// <summary>
+/// Of two places that notes take in turn the hand moves one: the first bar is led to the front, on both sides alike, and the second stays on the right.
+/// </summary>
+[<Fact>]
+let ``only the notes of the place in the hand are moved`` () =
+    let turns place = Part.placeEach [ place; Place.right ]
+    let blocks = led turns 1 (fun move _ _ -> move Place.near)
+    let sides second = loudest 2 0 second blocks, loudest 2 1 second blocks
+    let (left, right), (notLeft, still) = sides 1.5, sides 3.0
+    Assert.Equal(1.0, left / right, 2)
+    Assert.True(left > 0.05)
+    Assert.True(still > 0.05 && notLeft < 0.001, $"{notLeft} {still}")
+
+/// <summary>
+/// The song given when the hand lets go says where the hand left the sound, and it stays there; one that is given later says its own place.
+/// </summary>
+[<Fact>]
+let ``the song written when the hand lets go is heard from where the hand left it`` () =
+    let after written =
+        let blocks =
+            led Part.at 2 (fun move hear await ->
+                move Place.right
+                hear written
+                await "PLAY" |> ignore)
+            |> List.ofSeq
+
+        let ends = float (512 * List.length blocks) / 48000.0
+        loudest 2 0 (ends - 1.0) blocks, loudest 2 1 (ends - 1.0) blocks
+
+    let (left, right), (leftAgain, rightAgain) = after Place.right, after Place.left
+    Assert.True(right > 0.05 && left < 0.001, $"{left} {right}")
+    Assert.True(leftAgain > 0.05 && rightAgain < 0.001, $"{leftAgain} {rightAgain}")

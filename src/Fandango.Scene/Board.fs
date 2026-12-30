@@ -106,6 +106,8 @@ type Block =
         Glow: float
         /// How far it has come into view, from nought to one.
         Seen: float
+        /// The name of its note. Empty, for a hit without a pitch.
+        Called: string
     }
 
 /// <summary>
@@ -186,7 +188,18 @@ type Mover =
     }
 
 /// <summary>
-/// Where a point of the room is on a page that shows the room from behind the listener and a little from above. One is the width of the circle of the loudspeakers from its middle.
+/// The direction the room is seen from.
+/// </summary>
+type Look =
+    {
+        /// How far from above it is seen, as an angle: nought at the height of the ears, a right angle from straight above.
+        Slope: float
+        /// How far the room is turned to the left, as an angle.
+        Veer: float
+    }
+
+/// <summary>
+/// Where a point of the room is on a page. One is the width of the circle of the loudspeakers from its middle.
 /// </summary>
 type Sight =
     {
@@ -316,30 +329,71 @@ module Board =
     let nothingPlayed = "Choose a song, or write one and press Play."
 
     /// <summary>
+    /// How much nearer than it is something is drawn.
+    /// </summary>
+    /// <param name="metres">How far away it is, a metre or more.</param>
+    /// <returns>What its distance is multiplied by.</returns>
+    let private nearer metres = (1.0 + 0.6 * (1.0 - 1.0 / metres)) / metres
+
+    /// <summary>
+    /// How far a spot is from the listener.
+    /// </summary>
+    /// <param name="spot">The spot.</param>
+    /// <returns>The metres.</returns>
+    /// <example><code>{ Right = 3.0; Front = 4.0; Above = 0.0 } |> Board.away</code></example>
+    let away spot = sqrt (spot.Right * spot.Right + spot.Front * spot.Front + spot.Above * spot.Above)
+
+    /// <summary>
     /// Where a spot is drawn: what is further than a metre is brought in along its own direction, so that it stays beside the circle.
     /// </summary>
     /// <param name="spot">The spot.</param>
     /// <returns>How far to the right, how far in front and how far above.</returns>
-    let private drawn spot =
-        let metres = sqrt (spot.Right * spot.Right + spot.Front * spot.Front + spot.Above * spot.Above) |> max 1.0
-        let nearer = (1.0 + 0.6 * (1.0 - 1.0 / metres)) / metres
+    /// <example><code>{ Right = 0.0; Front = 5.0; Above = 0.0 } |> Board.drawn</code></example>
+    let drawn spot =
+        let nearer = away spot |> max 1.0 |> nearer
         spot.Right * nearer, spot.Front * nearer, spot.Above * nearer
 
-    let private slope = 20.0 * System.Math.PI / 180.0
+    let behind = { Slope = 20.0 * System.Math.PI / 180.0; Veer = 32.0 * System.Math.PI / 180.0 }
 
-    let private turn = System.Math.PI / 4.0
+    let overhead = { Slope = System.Math.PI / 2.0; Veer = 0.0 }
 
     let private eye = 5.0
 
     /// <summary>
-    /// The room turned to the left by an eighth of a circle, as it is drawn: the listener looks to the far left.
+    /// The room turned to the left.
+    /// </summary>
+    /// <param name="turn">How far, as an angle.</param>
+    /// <param name="right">How far to the right of the listener something is.</param>
+    /// <param name="front">How far in front.</param>
+    /// <returns>How far to the right of the drawing it is, and how far away.</returns>
+    let private turnedBy turn (right, front) =
+        right * cos turn - front * sin turn, right * sin turn + front * cos turn
+
+    /// <summary>
+    /// The room turned to the left by thirty-two degrees, as it is drawn, at which no two loudspeakers of a standard layout cover each other: the listener looks to the far left.
     /// </summary>
     /// <param name="right">How far to the right of the listener something is.</param>
     /// <param name="front">How far in front.</param>
     /// <returns>How far to the right of the drawing it is, and how far away.</returns>
     /// <example><code>(0.0, 1.0) |> Board.turned</code></example>
-    let turned (right, front) =
-        right * cos turn - front * sin turn, right * sin turn + front * cos turn
+    let turned (right, front) = (right, front) |> turnedBy behind.Veer
+
+    /// <summary>
+    /// Where a point of the room is seen from some direction.
+    /// </summary>
+    /// <param name="look">The direction.</param>
+    /// <param name="right">How far to the right of the listener the point is.</param>
+    /// <param name="front">How far in front.</param>
+    /// <param name="above">How far above the ears.</param>
+    /// <returns>Where it is on the page, and how large.</returns>
+    /// <example><code>(0.5, 0.5, 0.7) |> Board.seenFrom Board.overhead</code></example>
+    let seenFrom look (right, front, above) =
+        let across, away = (right, front) |> turnedBy look.Veer
+        let near = eye / (eye + away * cos look.Slope - above * sin look.Slope)
+
+        { Across = across * near
+          Up = (away * sin look.Slope + above * cos look.Slope) * near
+          Near = near }
 
     /// <summary>
     /// Where a point of the room is seen, from the right behind the listener and a little from above: the front is far to the left, what is behind the listener is near, and what is overhead stands clear of the circle.
@@ -349,25 +403,96 @@ module Board =
     /// <param name="above">How far above the ears.</param>
     /// <returns>Where it is on the page, and how large.</returns>
     /// <example><code>(0.5, 0.5, 0.7) |> Board.seen</code></example>
-    let seen (right, front, above) =
-        let across, away = turned (right, front)
-        let near = eye / (eye + away * cos slope - above * sin slope)
-
-        { Across = across * near
-          Up = (away * sin slope + above * cos slope) * near
-          Near = near }
+    let seen (right, front, above) = (right, front, above) |> seenFrom behind
 
     /// <summary>
-    /// The outline of the dome over the listener as it is seen: half a ball that stands on the circle of the ears, with the loudspeakers overhead on it.
+    /// Where the shadow of a spot is drawn, on the floor at the height of the ears.
     /// </summary>
+    /// <param name="spot">The spot.</param>
+    /// <returns>How far to the right, how far in front and how far above, which is nought.</returns>
+    /// <example><code>{ Right = 0.0; Front = 1.0; Above = 2.0 } |> Board.shadow</code></example>
+    let shadow spot =
+        let right, front, _ = drawn spot
+        right, front, 0.0
+
+    /// <summary>
+    /// The point of the floor that is seen at a place of the page: the way back of <c>seenFrom</c>.
+    /// </summary>
+    /// <param name="look">The direction it is seen from.</param>
+    /// <param name="across">How far to the right of the listener on the page.</param>
+    /// <param name="up">How far above the listener on the page.</param>
+    /// <returns>How far to the right and how far in front it is drawn.</returns>
+    /// <remarks>A place of the page above the horizon shows no floor. A far point under it is given.</remarks>
+    let private floored look (across, up) =
+        let high, wide = sin look.Slope, cos look.Slope
+        let away = up * eye / (eye * high - up * wide |> max (0.2 * eye * high))
+        let aside = across * (eye + away * wide) / eye
+        aside * cos look.Veer + away * sin look.Veer, away * cos look.Veer - aside * sin look.Veer
+
+    /// <summary>
+    /// The value between two others at which something grows past nought, found by halving.
+    /// </summary>
+    /// <param name="grown">Gives what grows.</param>
+    /// <param name="low">The lower value.</param>
+    /// <param name="high">The upper value.</param>
+    /// <returns>The value, or the end nearest to it when there is none between them.</returns>
+    let private crossing grown low high =
+        [ 1..60 ]
+        |> List.fold
+            (fun (low, high) _ ->
+                let middle = (low + high) / 2.0
+
+                match grown middle > 0.0 with
+                | true -> low, middle
+                | false -> middle, high)
+            (low, high)
+        |> snd
+
+    /// <summary>
+    /// The spot at some height whose shadow is seen at a place of the page.
+    /// </summary>
+    /// <param name="look">The direction the room is seen from.</param>
+    /// <param name="furthest">The furthest it may be from the listener, in metres, and no less than its height.</param>
+    /// <param name="above">Its height above the ears, in metres.</param>
+    /// <param name="across">How far to the right of the listener on the page.</param>
+    /// <param name="up">How far above the listener on the page.</param>
+    /// <returns>The spot. What is further is brought in to the furthest there is.</returns>
+    /// <remarks>The shadow leads and not the spot itself, for two spots at one height, one near and one far, can be seen at the same place of the page.</remarks>
+    /// <example><code>(0.3, 0.2) |> Board.pointed Board.behind 10.0 0.0</code></example>
+    let pointed look furthest above (across, up) =
+        let right, front = (across, up) |> floored look
+        let wanted = sqrt (right * right + front * front)
+        let far over = over * nearer (sqrt (over * over + above * above) |> max 1.0)
+        let over = crossing (fun over -> far over - wanted) 0.0 (furthest * furthest - above * above |> max 0.0 |> sqrt)
+        let share = over / max 1e-9 wanted
+        { Right = right * share; Front = front * share; Above = above }
+
+    /// <summary>
+    /// A spot lifted, or lowered, until it is seen at a height of the page.
+    /// </summary>
+    /// <param name="look">The direction the room is seen from, which must not be straight above.</param>
+    /// <param name="furthest">The furthest it may be from the listener, in metres.</param>
+    /// <param name="up">How far above the listener on the page.</param>
+    /// <param name="spot">The spot.</param>
+    /// <returns>The spot, over the same place of the floor.</returns>
+    /// <example><code>{ Right = 1.0; Front = 0.0; Above = 0.0 } |> Board.lifted Board.behind 10.0 0.9</code></example>
+    let lifted look furthest up spot =
+        let most = furthest * furthest - spot.Right * spot.Right - spot.Front * spot.Front |> max 0.0 |> sqrt
+        { spot with Above = crossing (fun above -> ({ spot with Above = above } |> drawn |> seenFrom look).Up - up) -most most }
+
+    /// <summary>
+    /// The outline of the dome over the listener as it is seen from some direction: half a ball that stands on the circle of the ears, with the loudspeakers overhead on it.
+    /// </summary>
+    /// <param name="look">The direction.</param>
     /// <returns>The points of the outline, in their order round it.</returns>
     /// <remarks>In each direction of the page the outline has the point of the dome that is furthest that way.</remarks>
-    let private outline () =
+    /// <example><code>Board.overhead |> Board.domeFrom</code></example>
+    let domeFrom look =
         let points =
             List.allPairs [ 0..71 ] [ 0..18 ]
             |> List.map (fun (round, up) ->
                 let round, up = float round * System.Math.PI / 36.0, float up * System.Math.PI / 36.0
-                seen (cos up * sin round, cos up * cos round, sin up))
+                seenFrom look (cos up * sin round, cos up * cos round, sin up))
 
         [ 0..71 ]
         |> List.map (fun way ->
@@ -375,7 +500,7 @@ module Board =
             points |> List.maxBy (fun point -> point.Across * sin way + point.Up * cos way))
         |> List.distinct
 
-    let dome = outline ()
+    let dome = domeFrom behind
 
     /// <summary>
     /// The parts heard from a place of their own at a beat.
@@ -413,6 +538,15 @@ module Board =
             |> List.filter (fun placed -> placed.FirstBeat <= reached && reached < placed.LastBeat)
             |> List.choose (fun placed -> told.Parts |> List.tryFindIndex ((=) placed.Who) |> Option.map (mover placed))
             |> List.sortBy _.Lane
+
+    /// <summary>
+    /// The name of a key, as a script has it.
+    /// </summary>
+    /// <param name="key">The key, sixty for middle c.</param>
+    /// <returns>The name, a black key as a sharp note.</returns>
+    let private called key =
+        let names = [ "c"; "cs"; "d"; "ds"; "e"; "f"; "fs"; "g"; "gs"; "a"; "as"; "b" ]
+        $"{names[key % 12]}{key / 12 - 1}"
 
     /// <summary>
     /// The lane of one part over the bars shown.
@@ -465,7 +599,17 @@ module Board =
                   Until = share (strike.Begins + strike.Lasts)
                   Height = height strike.Key
                   Glow = glow strike
-                  Seen = seen (share strike.Begins) }) }
+                  Seen = seen (share strike.Begins)
+                  Called = strike.Key |> Option.map called |> Option.defaultValue "" }) }
+
+    /// <summary>
+    /// The notes a lane sounds now.
+    /// </summary>
+    /// <param name="lane">The lane.</param>
+    /// <returns>Their names, each once, or an empty text.</returns>
+    /// <example><code>lane |> Board.sounded</code></example>
+    let sounded lane =
+        lane.Blocks |> List.filter (fun block -> block.Glow > 0.0) |> List.map _.Called |> List.distinct |> String.concat " "
 
     /// <summary>
     /// The signs of the script that shine at a beat, one for each place however often it is struck.

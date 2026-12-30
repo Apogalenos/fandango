@@ -162,6 +162,20 @@ module Shelf =
     let offered shelf = Desk.songs @ shelf.Own()
 
     /// <summary>
+    /// The song to prepare before anyone asks to hear it. Preparing runs the script, so it is only done for a song that the desk itself offers, never for a file from elsewhere.
+    /// </summary>
+    /// <param name="offered">The songs the desk offers.</param>
+    /// <param name="text">The text of the page.</param>
+    /// <param name="paper">The page.</param>
+    /// <returns>The song, or nothing when it came from a file or is new.</returns>
+    /// <example><code>Paper.blank |> Shelf.ahead Desk.songs ""</code></example>
+    let ahead offered text paper =
+        match paper.Place, offered |> List.exists (fun (title, _) -> title = paper.Called) with
+        | None, true -> Some(paper |> Paper.score text)
+        | None, false
+        | Some _, _ -> None
+
+    /// <summary>
     /// The sentence that says why a song could not be opened or saved.
     /// </summary>
     /// <param name="path">The path of the song.</param>

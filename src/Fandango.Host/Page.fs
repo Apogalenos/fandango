@@ -200,8 +200,10 @@ module Page =
     /// <param name="sight">The board and its colours.</param>
     /// <param name="high">The height of a lane.</param>
     /// <param name="index">The place of the lane, from nought.</param>
+    /// <param name="played">What the part plays.</param>
     /// <returns>What is drawn.</returns>
-    let private lane sight high index { Lane.Name = name; Blocks = blocks; Entered = entered } =
+    let private lane sight high index played =
+        let { Lane.Name = name; Blocks = blocks; Entered = entered } = played
         let wide = sight.Width - names
         let top = scale + float index * (high + gap) + 14.0 * (1.0 - entered)
         let colour = partly sight.Tone index
@@ -210,6 +212,7 @@ module Page =
 
         [ box (5.0 - dot / 2.0) (top + high / 2.0 - dot / 2.0) dot dot (dot / 2.0) colour (entered * (0.6 + 0.4 * shine))
           level 18.0 (top + high / 2.0) (names - 28.0) 13.0 sight.Tone.Ink entered name
+          level 18.0 (top + high / 2.0 + 13.0) (names - 28.0) 10.0 colour entered (played |> Board.sounded)
           box names top wide high 8.0 sight.Tone.Lane entered ]
         @ (blocks |> List.collect (bar wide top high colour))
 
@@ -236,6 +239,32 @@ module Page =
         :> IView
 
     /// <summary>
+    /// A colour that lets some of what is behind it through, at a place of a brush that changes.
+    /// </summary>
+    /// <param name="place">The place, from nought to one.</param>
+    /// <param name="strength">How strongly it covers, 255 being wholly.</param>
+    /// <param name="shade">The colour.</param>
+    /// <returns>The colour at that place.</returns>
+    let private through place strength shade =
+        let whole = ImmutableGradientStop(place, shade).Color
+        ImmutableGradientStop(place, Color.FromArgb(strength, whole.R, whole.G, whole.B))
+
+    /// <summary>
+    /// What a halo is painted with: strongest in its middle and gone at its edge.
+    /// </summary>
+    /// <param name="shade">The colour.</param>
+    /// <returns>The brush.</returns>
+    /// <example><code>Color.Parse "#ffffff" |> Page.fading</code></example>
+    let fading shade =
+        ImmutableRadialGradientBrush(
+            gradientStops =
+                [| shade |> through 0.0 255uy
+                   shade |> through 0.45 110uy
+                   shade |> through 1.0 0uy |],
+            radiusX = Nullable(RelativeScalar(0.5, RelativeUnit.Relative))
+        )
+
+    /// <summary>
     /// A halo: strongest in its middle and gone at its edge.
     /// </summary>
     /// <param name="across">Its middle, from the left.</param>
@@ -245,21 +274,10 @@ module Page =
     /// <param name="strength">How strongly it is seen, from nought to one.</param>
     /// <returns>The halo.</returns>
     let private halo across down radius colour strength =
-        let shade = Color.Parse(string colour)
-
-        let fading =
-            ImmutableRadialGradientBrush(
-                gradientStops =
-                    [| ImmutableGradientStop(0.0, shade)
-                       ImmutableGradientStop(0.45, Color.FromArgb(110uy, shade.R, shade.G, shade.B))
-                       ImmutableGradientStop(1.0, Color.FromArgb(0uy, shade.R, shade.G, shade.B)) |],
-                radiusX = Nullable(RelativeScalar(0.5, RelativeUnit.Relative))
-            )
-
         Ellipse.create [
             Ellipse.width (radius * 2.0)
             Ellipse.height (radius * 2.0)
-            AttrBuilder<Ellipse>.CreateProperty(Shape.FillProperty, fading, ValueNone)
+            AttrBuilder<Ellipse>.CreateProperty(Shape.FillProperty, Color.Parse(string colour) |> fading, ValueNone)
             Ellipse.opacity strength
             Ellipse.left (across - radius)
             Ellipse.top (down - radius)
@@ -415,6 +433,24 @@ module Page =
             box (across - knob) (down - knob) (2.0 * knob) (2.0 * knob) knob tone.Ink 1.0 ]
 
     /// <summary>
+    /// What a shape of glass is painted with: light where the light falls on it, up to the left, and nearly clear at its far side.
+    /// </summary>
+    /// <param name="shade">The colour.</param>
+    /// <returns>The brush.</returns>
+    /// <example><code>Color.Parse "#ffffff" |> Page.shining</code></example>
+    let shining shade =
+        ImmutableRadialGradientBrush(
+            gradientStops =
+                [| shade |> through 0.0 95uy
+                   shade |> through 0.5 40uy
+                   shade |> through 1.0 22uy |],
+            center = Nullable(RelativePoint(0.34, 0.24, RelativeUnit.Relative)),
+            gradientOrigin = Nullable(RelativePoint(0.34, 0.24, RelativeUnit.Relative)),
+            radiusX = Nullable(RelativeScalar(0.75, RelativeUnit.Relative)),
+            radiusY = Nullable(RelativeScalar(0.75, RelativeUnit.Relative))
+        )
+
+    /// <summary>
     /// A shape of glass: light where the light falls on it, up to the left, and nearly clear at its far side.
     /// </summary>
     /// <param name="corners">Its outline.</param>
@@ -422,27 +458,47 @@ module Page =
     /// <returns>The shape.</returns>
     let private glass corners colour =
         let shade = Color.Parse(string colour)
-        let clear strength = Color.FromArgb(strength, shade.R, shade.G, shade.B)
-
-        let shining =
-            ImmutableRadialGradientBrush(
-                gradientStops =
-                    [| ImmutableGradientStop(0.0, clear 95uy)
-                       ImmutableGradientStop(0.5, clear 40uy)
-                       ImmutableGradientStop(1.0, clear 22uy) |],
-                center = Nullable(RelativePoint(0.34, 0.24, RelativeUnit.Relative)),
-                gradientOrigin = Nullable(RelativePoint(0.34, 0.24, RelativeUnit.Relative)),
-                radiusX = Nullable(RelativeScalar(0.75, RelativeUnit.Relative)),
-                radiusY = Nullable(RelativeScalar(0.75, RelativeUnit.Relative))
-            )
-
         Polygon.create [
             Polygon.points [ yield! corners ]
-            AttrBuilder<Polygon>.CreateProperty(Shape.FillProperty, shining, ValueNone)
-            AttrBuilder<Polygon>.CreateProperty(Shape.StrokeProperty, ImmutableSolidColorBrush(clear 150uy), ValueNone)
+            AttrBuilder<Polygon>.CreateProperty(Shape.FillProperty, shining shade, ValueNone)
+            AttrBuilder<Polygon>.CreateProperty(Shape.StrokeProperty, ImmutableSolidColorBrush(Color.FromArgb(150uy, shade.R, shade.G, shade.B)), ValueNone)
             AttrBuilder<Polygon>.CreateProperty(Shape.StrokeThicknessProperty, 1.25, ValueNone)
         ]
         :> IView
+
+    /// <summary>
+    /// The colour of something in a room.
+    /// </summary>
+    /// <param name="tone">The colours of the theme.</param>
+    /// <param name="shade">What it is for.</param>
+    /// <returns>The colour.</returns>
+    /// <example><code>Living |> Page.shaded Page.dark</code></example>
+    let shaded tone shade =
+        match shade with
+        | Inked -> tone.Ink
+        | Quieter -> tone.Quiet
+        | Floor -> tone.Lane
+        | Living -> tone.Live
+        | Warmer -> tone.Warm
+        | Parted lane -> partly tone lane
+
+    /// <summary>
+    /// One thing of a room as the page shows it.
+    /// </summary>
+    /// <param name="tone">The colours of the theme.</param>
+    /// <param name="drawn">The thing.</param>
+    /// <returns>What is drawn.</returns>
+    let private figure tone drawn =
+        let coloured = shaded tone
+        let at (across, down) = Point(across, down)
+
+        match drawn with
+        | Figure.Line(start, finish, thick, shade, strength) -> thread (at start) (at finish) thick (coloured shade) strength
+        | Figure.Sheet(corners, fill, edge, strength) -> sheet (corners |> List.map at) (coloured fill) (coloured edge) strength
+        | Glazing(corners, shade) -> glass (corners |> List.map at) (coloured shade)
+        | Halo((across, down), radius, shade, strength) -> halo across down radius (coloured shade) strength
+        | Circle((across, down), radius, thick, shade, strength) -> circle across down radius thick (coloured shade) strength
+        | Slip((left, top), wide, high, round, shade, strength) -> box left top wide high round (coloured shade) strength
 
     /// <summary>
     /// The room under its title, turned to the left and seen a little from above: the listener, who looks to the far left, in the middle of a ring at the height of the ears, a dome one can see through over them, and every
@@ -476,97 +532,14 @@ module Page =
         let share mark =
             mark |> Board.loudness sight.Board |> Option.map _.Share |> Option.defaultValue 0.0
 
-        let seen spot =
-            let point = Board.seen spot
-            across + point.Across * radius, down - point.Up * radius, point.Near
-
-        let point spot =
-            let x, y, _ = seen spot
-            Point(x, y)
-
-        let ring size above =
-            [ 0..47 ]
-            |> List.map (fun step -> float step * Math.PI / 24.0)
-            |> List.map (fun turn -> point (size * sin turn, size * cos turn, above))
-
-        let stem (right, front, above) colour strength =
-            thread (point (right, front, 0.0)) (point (right, front, above)) 1.0 colour strength
-
-        let marks = sight.Board.Output |> Option.map _.Channels |> Option.defaultValue []
-
-        let ceiling =
-            marks
-            |> List.choose (fun mark ->
-                match mark.Where with
-                | At(right, front, above) when above > 0.2 -> Some(sqrt (right * right + front * front), above)
-                | At _
-                | Low
-                | Unstated -> None)
-            |> List.distinctBy (fun (size, above) -> round (size * 20.0), round (above * 20.0))
-            |> List.filter (fun (size, _) -> size > 0.1)
-            |> List.map (fun (size, above) -> sheet (ring size above) sight.Tone.Live sight.Tone.Live 0.14)
-
-        let arch across' =
-            [ -9 .. 8 ]
-            |> List.map (fun step ->
-                let along at = across' (sin (float at * Math.PI / 18.0)) (cos (float at * Math.PI / 18.0)) |> point
-                thread (along step) (along (step + 1)) 1.0 sight.Tone.Live 0.28)
-
-        let dome =
-            glass (Board.dome |> List.map (fun spot -> Point(across + spot.Across * radius, down - spot.Up * radius))) sight.Tone.Live
-            :: (arch (fun aside up -> aside, 0.0, up)) @ arch (fun aside up -> 0.0, aside, up)
-
-        let ground =
-            sheet (ring 1.0 0.0) sight.Tone.Lane sight.Tone.Quiet 0.7
-            :: ([ (-1.0, 0.0, 0.0), (1.0, 0.0, 0.0); (0.0, -1.0, 0.0), (0.0, 1.0, 0.0) ]
-                |> List.map (fun (start, finish) -> thread (point start) (point finish) 1.0 sight.Tone.Quiet 0.2))
-
-        let speaker mark =
-            match mark.Where with
-            | At(right, front, above) ->
-                let x, y, near = seen (right, front, above)
-                let force = share mark
-                let size = (8.0 + 7.0 * force) * slight * near
-
-                let foot =
-                    match above > 0.2 with
-                    | true -> [ stem (right, front, above) sight.Tone.Live 0.45 ]
-                    | false -> []
-
-                foot
-                @ halo x y ((10.0 + 15.0 * force) * slight * near) sight.Tone.Live (0.55 * force)
-                  :: (sight.Board.Rounds
-                      |> List.map (fun gone -> circle x y ((6.0 + 18.0 * gone) * slight * near) 1.5 sight.Tone.Live (0.8 * force * (1.0 - gone))))
-                @ [ box (x - size / 2.0) (y - size / 2.0) size size 3.0 sight.Tone.Live (0.45 + 0.55 * force) ]
-            | Low
-            | Unstated -> []
-
-        let mover { Mover.Lane = lane; Rightwards = right; Forwards = front; Upwards = height; Shine = shine; Trail = trail } =
-            let colour = partly sight.Tone lane
-            let x, y, near = seen (right, front, height)
-
-            let foot =
-                match abs height > 0.05 with
-                | true ->
-                    let under, below, _ = seen (right, front, 0.0)
-                    [ stem (right, front, height) colour 0.7; box (under - 4.0) (below - 1.5) 8.0 3.0 1.5 colour 0.6 ]
-                | false -> []
-
-            (trail
-             |> List.mapi (fun index spot ->
-                 let x, y, near = seen spot
-                 halo x y (near * (11.0 - 1.2 * float index)) colour (0.5 * shine * (1.0 - float index / 6.0))))
-            @ foot
-            @ [ halo x y (near * (13.0 + 9.0 * shine)) colour (0.75 * shine)
-                circle x y (near * (5.0 + 4.0 * shine)) 1.25 colour (0.8 * shine)
-                box (x - 3.5) (y - 3.5) 7.0 7.0 3.5 colour 1.0 ]
+        let drawing = Dome.behind (across, down) radius
 
         let sound =
             match sight.Board.Movers, Board.gathered sight.Board with
-            | _ :: _ as moving, _ -> moving |> List.sortBy (fun mover -> (Board.seen (mover.Rightwards, mover.Forwards, mover.Upwards)).Near) |> List.collect mover
+            | _ :: _ as moving, _ -> moving |> List.sortBy (fun mover -> (Board.seen (mover.Rightwards, mover.Forwards, mover.Upwards)).Near) |> List.collect (Dome.mover drawing) |> List.map (figure sight.Tone)
             | [], None -> []
             | [], Some(spot, force) ->
-                let x, y, _ = seen spot
+                let x, y = Dome.point drawing spot
 
                 [ halo x y (18.0 + 20.0 * force + 5.0 * sight.Board.Pulse) sight.Tone.Warm (0.3 + 0.4 * force)
                   halo x y (7.0 + 5.0 * force) sight.Tone.Warm (0.4 + 0.5 * force) ]
@@ -632,29 +605,7 @@ module Page =
                    | true -> output.Channels |> List.mapi label |> List.concat
                    | false -> crowded ())
 
-        let ears, overhead =
-            marks
-            |> List.sortBy (fun mark ->
-                match mark.Where with
-                | At(right, front, above) -> (Board.seen (right, front, above)).Near
-                | Low
-                | Unstated -> 0.0)
-            |> List.partition (fun mark ->
-                match mark.Where with
-                | At(_, _, above) -> above <= 0.2
-                | Low
-                | Unstated -> true)
-
-        let listener =
-            let x, y, _ = seen (0.0, 0.16, 0.0)
-            [ box (x - 2.0) (y - 2.0) 4.0 4.0 2.0 sight.Tone.Ink 1.0; box (across - 4.0) (down - 4.0) 8.0 8.0 4.0 sight.Tone.Ink 1.0 ]
-
-        ground
-        @ (ears |> List.collect speaker)
-        @ listener
-        @ dome
-        @ ceiling
-        @ (overhead |> List.collect speaker)
+        (slight |> Dome.furnished drawing sight.Board |> List.map (figure sight.Tone))
         @ sound
         @ words 0.0 10.0 apart 12.0 sight.Tone.Ink 1.0 Board.roomTitle
           :: channels

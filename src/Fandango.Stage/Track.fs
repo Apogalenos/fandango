@@ -6,7 +6,7 @@ open Fandango
 open Fandango.Kernel
 
 /// <summary>
-/// What one instrument, or all that is not an instrument, strikes in one bar, written as if that bar were the song's second.
+/// What one instrument, or one part that is not an instrument, strikes in one bar, written as if that bar were the song's second.
 /// </summary>
 /// <remarks>Two bars that sound alike are equal passages wherever they stand, so that a passage is prepared once.</remarks>
 type Passage =
@@ -28,6 +28,10 @@ type Entry =
         Passage: Passage
         /// The name of the part and where its line says it stands, or nothing when it comes from every loudspeaker alike.
         Placed: (string * (Stand * Rational)) option
+        /// The volume its notes are played at, in decibels.
+        Volume: float
+        /// Which of the strikes of the song these are, counted from nought.
+        Numbers: int list
     }
 
 /// <summary>
@@ -189,16 +193,24 @@ module Track =
     /// <param name="tempo">The tempo in beats a minute.</param>
     /// <param name="number">The bar.</param>
     /// <param name="strikes">What is struck in it, each with the number of its part.</param>
-    /// <returns>A passage for each instrument and one for everything else, those of each part that has a place apart.</returns>
+    /// <returns>A passage for each instrument and one for each other part, those of each part that has a place and those of each volume apart.</returns>
+    /// <remarks>An instrument that two parts play at one volume is one passage, for it phrases their notes together.</remarks>
     let private passagesOf named tempo number strikes =
+        let apart voice event =
+            match playerOf event with
+            | Some musician -> Some musician, 0
+            | None -> None, voice
+
         strikes
-        |> List.groupBy (fun (voice, event) -> playerOf event, event |> Manners.placement |> Option.map (fun asked -> named voice, asked))
-        |> List.map (fun ((_, placed), found) ->
-            let played = found |> List.map snd
+        |> List.groupBy (fun (_, (voice, event)) -> apart voice event, Manners.volume event, event |> Manners.placement |> Option.map (fun asked -> named voice, asked))
+        |> List.map (fun ((_, volume, placed), found) ->
+            let played = found |> List.map (snd >> snd)
             let rounds = played |> List.map roundOf |> List.distinct
             let struck = played |> List.map (Manners.unplaced >> asSecond rounds number)
 
             { Placed = placed
+              Volume = volume
+              Numbers = found |> List.map fst
               Passage =
                 { Tempo = tempo
                   Struck = struck
@@ -257,11 +269,53 @@ module Track =
                       Count = bars
                       Pieces =
                         numbered
-                        |> List.groupBy (snd >> onsetOf >> barOf >> fst)
+                        |> List.indexed
+                        |> List.groupBy (snd >> snd >> onsetOf >> barOf >> fst)
                         |> List.map (fun (number, found) -> number, passagesOf named tempo number found)
                         |> Map.ofList
                       Onsets = numbered
-                      Calls = numbered |> List.groupBy (fst >> named) |> List.map (fun (name, found) -> name, Travel.ofStrikes found) |> Map.ofList })
+                      Calls = numbered |> List.indexed |> List.groupBy (snd >> fst >> named) |> List.map (fun (name, found) -> name, Travel.ofStrikes tempo found) |> Map.ofList })
+
+    /// <summary>
+    /// Whether two songs strike the same notes at the same times, whatever they sound like.
+    /// </summary>
+    /// <param name="one">What is struck in one of them, each with the number of its part.</param>
+    /// <param name="other">What is struck in the other.</param>
+    /// <returns>True when they do, so that a strike of the one is the strike of that number in the other.</returns>
+    /// <example><code>cutting.Onsets |> Track.alike cutting.Onsets</code></example>
+    let alike one other =
+        List.length one = List.length other
+        && List.forall2 (fun (voice, event) (second, found) -> voice = second && event.Whole = found.Whole && event.Identity = found.Identity) one other
+
+    /// <summary>
+    /// The strikes of a song that are played at a volume.
+    /// </summary>
+    /// <param name="decibels">The volume.</param>
+    /// <param name="cutting">The song.</param>
+    /// <returns>Their numbers.</returns>
+    /// <example><code>cutting |> Track.playedAt -7.0</code></example>
+    let playedAt decibels cutting =
+        cutting.Pieces
+        |> Map.values
+        |> Seq.concat
+        |> Seq.filter (fun entry -> entry.Volume = decibels)
+        |> Seq.collect _.Numbers
+        |> Set.ofSeq
+
+    /// <summary>
+    /// The strikes of a song that stand still at a spot, those among them that a list of places brings there in turn.
+    /// </summary>
+    /// <param name="spot">The spot.</param>
+    /// <param name="cutting">The song.</param>
+    /// <returns>Their numbers.</returns>
+    /// <example><code>cutting |> Track.standingAt Place.left</code></example>
+    let standingAt spot cutting =
+        cutting.Calls
+        |> Map.values
+        |> Seq.concat
+        |> Seq.filter (fun call -> call.Aim.Voyage = Staying spot)
+        |> Seq.map _.Rank
+        |> Set.ofSeq
 
     /// <summary>
     /// The bars of a song at their samples.
@@ -300,14 +354,14 @@ module Track =
     let beatOf number = number |> Time.ofInt |> Time.ofBars |> Time.toFloat |> Result.defaultValue 0.0
 
     /// <summary>
-    /// The ways the notes of a passage go in a bar.
+    /// The notes of a passage in a bar that have a place.
     /// </summary>
     /// <param name="number">The bar, the first being nought.</param>
     /// <param name="entry">The passage.</param>
     /// <param name="track">The track.</param>
-    /// <returns>The beat each note is struck at and its way. None, for a passage without a place.</returns>
-    /// <example><code>track |> Track.entries 0 |> List.map (fun entry -> track |> Track.ways 0 entry)</code></example>
-    let ways number entry track =
+    /// <returns>The notes. None, for a passage without a place.</returns>
+    /// <example><code>track |> Track.entries 0 |> List.map (fun entry -> track |> Track.calls 0 entry)</code></example>
+    let calls number entry track =
         let start = beatOf number
 
         match entry.Placed with
@@ -317,7 +371,17 @@ module Track =
             |> Map.tryFind name
             |> Option.defaultValue []
             |> List.filter (fun call -> call.Onset >= start && call.Onset < beatOf (number + 1) && call.Asked = asked)
-            |> List.map (fun call -> call.Struck, call.Way)
+
+    /// <summary>
+    /// The ways the notes of a passage go in a bar.
+    /// </summary>
+    /// <param name="number">The bar, the first being nought.</param>
+    /// <param name="entry">The passage.</param>
+    /// <param name="track">The track.</param>
+    /// <returns>The beat each note is struck at and its way. None, for a passage without a place.</returns>
+    /// <example><code>track |> Track.entries 0 |> List.map (fun entry -> track |> Track.ways 0 entry)</code></example>
+    let ways number entry track =
+        track |> calls number entry |> List.map (fun call -> call.Struck, call.Way)
 
     /// <summary>
     /// A track that takes over from another at a bar line, so that each part goes on from where the one of its name was.
