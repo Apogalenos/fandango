@@ -455,6 +455,24 @@ module Panels =
         |> Option.iter (fun area -> area.Offset <- area.Offset.WithY down)
 
     /// <summary>
+    /// Where the letters of a piece of the script stand, as high as the letters are even in a line that a slider makes higher.
+    /// </summary>
+    /// <param name="segment">The piece.</param>
+    /// <param name="view">The text as it is laid out.</param>
+    /// <returns>One rectangle for each line it is on.</returns>
+    let private lettersOf segment view =
+        let view = view :> TextView
+
+        [ for place in BackgroundGeometryBuilder.GetRectsForSegment(view, segment) do
+              let middle = place.Center.Y + view.VerticalOffset
+
+              match view.GetVisualLineFromVisualTop middle |> Option.ofObj with
+              | None -> place
+              | Some line ->
+                  let top = line.GetTextLineVisualYPosition(line.GetTextLineByVisualYPosition middle, VisualYPosition.TextTop)
+                  Rect(place.X, top - view.VerticalOffset, place.Width, view.DefaultLineHeight) ]
+
+    /// <summary>
     /// What marks the script: a word that could not be read, and while it sounds a band behind the section that is playing, filled as far as the song is through
     /// it, and a soft shape of the part's colour behind each sign that sounds, that swells as the note is struck and fades as it ends.
     /// </summary>
@@ -479,7 +497,7 @@ module Panels =
 
                 for section in sections do
                     let segment = TextSegment(StartOffset = section.FirstSign, Length = section.Signs)
-                    let lines = BackgroundGeometryBuilder.GetRectsForSegment(view, segment) |> List.ofSeq
+                    let lines = view |> lettersOf segment
                     let reached = section.Gone * (lines |> List.sumBy _.Width)
                     let befores = lines |> List.scan (fun before line -> before + line.Width) 0.0
                     let brush strength = Avalonia.Media.Immutable.ImmutableSolidColorBrush(live, strength * section.Strength)
@@ -494,7 +512,7 @@ module Panels =
                     let segment = TextSegment(StartOffset = sign.From, Length = sign.Count)
                     let colour = Color.Parse(string (Page.partly tone sign.Lane))
 
-                    for place in BackgroundGeometryBuilder.GetRectsForSegment(view, segment) do
+                    for place in view |> lettersOf segment do
                         let shape grown strength =
                             let brush = Avalonia.Media.Immutable.ImmutableSolidColorBrush(colour, strength)
                             drawing.DrawRectangle(brush, null, place.Inflate(Thickness(grown, grown - 1.5)), 4.0 + grown, 4.0 + grown)
@@ -503,14 +521,14 @@ module Panels =
                         shape (1.0 + 2.0 * sign.Shine) (0.5 * sign.Shine)
 
                 for from, count, strength in Option.toList volume do
-                    for place in BackgroundGeometryBuilder.GetRectsForSegment(view, TextSegment(StartOffset = from, Length = count)) do
+                    for place in view |> lettersOf (TextSegment(StartOffset = from, Length = count)) do
                         let brush share = Avalonia.Media.Immutable.ImmutableSolidColorBrush(live, share * strength)
                         drawing.DrawRectangle(brush 0.2, Avalonia.Media.Immutable.ImmutablePen(brush 0.55, 1.0), place.Inflate(Thickness(3.0, 1.0)), 5.0, 5.0)
 
                 for from, count in Option.toList wrong do
                     let hot = Color.Parse(string tone.Hot)
 
-                    for place in BackgroundGeometryBuilder.GetRectsForSegment(view, TextSegment(StartOffset = from, Length = count)) do
+                    for place in view |> lettersOf (TextSegment(StartOffset = from, Length = count)) do
                         drawing.DrawRectangle(Avalonia.Media.Immutable.ImmutableSolidColorBrush(hot, 0.3), null, place.Inflate(Thickness(3.0, 1.0)), 4.0, 4.0)
                         drawing.DrawRectangle(Avalonia.Media.Immutable.ImmutableSolidColorBrush hot, null, Rect(place.X - 2.0, place.Bottom - 1.0, place.Width + 4.0, 2.0), 1.0, 1.0) }
 
@@ -689,6 +707,7 @@ module Panels =
         let written = ref None
 
         let lever = ref None
+        let sliding = ref None
 
         let lit () =
             match !written with
@@ -864,6 +883,7 @@ module Panels =
                         let changed = Studio.sounding !studio
                         become (Studio.told (clock ()) report)
                         !lever |> Option.iter (fun open' -> open'.Hear report)
+                        !sliding |> Option.iter (fun sliders -> sliders.Hear report)
                         if not changed then seek ()
                     | Report.At _
                     | Report.Levels _
@@ -875,7 +895,8 @@ module Panels =
                     | Report.Reached _
                     | Report.Ended ->
                         become (Studio.told (clock ()) report)
-                        !lever |> Option.iter (fun open' -> open'.Hear report)))
+                        !lever |> Option.iter (fun open' -> open'.Hear report)
+                        !sliding |> Option.iter (fun sliders -> sliders.Hear report)))
 
         let deaf = speakers (fun output -> screen.Post(fun () -> become (Studio.through output)))
 
@@ -898,6 +919,40 @@ module Panels =
             |> List.filter (fun strike -> Studio.sounding studio && strike.Part = name && strike.Begins <= beat && beat - strike.Begins < 1.0)
             |> List.map (fun strike -> strike.Key, beat - strike.Begins)
 
+        let pinned = ref []
+        let known = ref (None, None)
+
+        let named number =
+            let { Fader.From = from } = number
+
+            match fst !known = Some(from, script.Text) with
+            | true -> ()
+            | false -> known := Some(from, script.Text), number |> Rack.named script.Text
+
+            snd !known
+
+        let slider =
+            script
+            |> Slider.within
+                { Tone = tone
+                  Colour = part >> fst
+                  Sounding = fun () -> Studio.sounding !studio
+                  Kept = fun () -> !pinned
+                  Reach = fun asked -> player.Reach(!paper |> Paper.score asked)
+                  Move = player.Move
+                  Give = give
+                  Clear =
+                    fun () ->
+                        dismiss ()
+                        !lever |> Option.iter (fun open' -> open'.Drop()) }
+
+        sliding := Some slider
+
+        let hold () =
+            match Paper.known !paper with
+            | "" -> ()
+            | song -> memory.Hold song !pinned
+
         let fader =
             script
             |> Lever.over
@@ -911,9 +966,21 @@ module Panels =
                   Board = board
                   Give = give
                   Clear = dismiss
-                  Wake = wake }
+                  Wake = wake
+                  Pinned = fun number -> named number |> Option.map (fun name -> List.contains name !pinned)
+                  Pin =
+                    fun number ->
+                        named number
+                        |> Option.iter (fun name ->
+                            pinned :=
+                                match List.contains name !pinned with
+                                | true -> !pinned |> List.except [ name ]
+                                | false -> !pinned @ [ name ]
 
-        sheet.Children.Add fader.View
+                            hold ()
+                            slider.Look())
+                  Spared = slider.Spared }
+
         lever := Some fader
 
         let hear () =
@@ -936,6 +1003,7 @@ module Panels =
             player.Stop()
             become (Studio.told (clock ()) Report.Ended)
             fader.Hear Report.Ended
+            slider.Hear Report.Ended
 
         let asked = dialogsFor desk
         let songs = ComboBox(PlaceholderText = "Choose a song", MinWidth = 190.0, CornerRadius = CornerRadius 8.0)
@@ -996,7 +1064,9 @@ module Panels =
             dismiss ()
             fader.Drop()
             paper := next
+            pinned := memory.Kept(Paper.known next)
             script.Text <- text
+            slider.Look()
             script.CaretOffset <- 0
             dismiss ()
             pupil := !pupil |> Pupil.opened text
@@ -1016,6 +1086,7 @@ module Panels =
             | Error fault -> become (Studio.says (Shelf.said path fault))
             | Ok() ->
                 paper := Paper.filed path score
+                hold ()
                 studio := { !studio with Song = (!paper).Called }
                 become (Studio.says $"Saved in {path}")
                 naming ()
@@ -1122,6 +1193,8 @@ module Panels =
         middle.Children.Add text
         middle.Children.Add bar
         middle.Children.Add parts
+        Grid.SetColumnSpan(fader.View, 3)
+        middle.Children.Add fader.View
         DockPanel.SetDock(above, Avalonia.Controls.Dock.Top)
         let credit = StackPanel(Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8.0)
         credit.Children.Add powered
@@ -1181,6 +1254,8 @@ module Panels =
                     | false -> ())
 
                 paint ())
+
+        desk.ActualThemeVariantChanged.Add(fun _ -> slider.Paint())
 
         desk.ActualThemeVariantChanged.Add(fun _ ->
             paint ()

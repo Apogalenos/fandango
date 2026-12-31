@@ -72,6 +72,20 @@ let private texts window =
     (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<TextBlock>().Select(_.Text) |> List.ofSeq
 
 /// <summary>
+/// A memory without habits, which remembers the sliders of songs for as long as it is there.
+/// </summary>
+/// <returns>The memory.</returns>
+let private pinboard () =
+    let sliders = ref Map.empty
+
+    { Recall = fun () -> Habits.none
+      Keep = ignore
+      Reads = fun () -> Notation.English
+      Choose = ignore
+      Kept = fun song -> !sliders |> Map.tryFind song |> Option.defaultValue []
+      Hold = fun song names -> sliders := !sliders |> Map.add song names }
+
+/// <summary>
 /// A window holding the desk, with everything it asks for given.
 /// </summary>
 /// <param name="clock">Tells the time, in seconds.</param>
@@ -86,7 +100,7 @@ let private timedOn clock playerFor shelf dialogs ask act output =
         (fun () ->
             let desk, closing, leave =
                 output
-                |> Panels.desk { Ask = ask; Close = ignore } { Recall = (fun () -> Habits.none); Keep = ignore; Reads = (fun () -> Notation.English); Choose = ignore } shelf (fun _ -> dialogs) playerFor clock (fun tell -> tell 200)
+                |> Panels.desk { Ask = ask; Close = ignore } (pinboard ()) shelf (fun _ -> dialogs) playerFor clock (fun tell -> tell 200)
 
             let window = Window(Content = desk, Width = 1120.0, Height = 720.0)
             window.Show()
@@ -1070,6 +1084,26 @@ let ``a volume is moved with the keys`` () =
         Assert.Equal("let bass = 1 |> Part.volume -6.4<dB>", editor.Text))
 
 /// <summary>
+/// How the places of a window and those of the editors that open over it are found from one another: the editors stand enlarged.
+/// </summary>
+/// <param name="sheet">What the editors are drawn on.</param>
+/// <param name="window">The window.</param>
+/// <returns>What makes the page and the value of a place of the window, and what makes a place of the window of one of the page.</returns>
+let private scaled sheet window =
+    let sheet = sheet :> Control
+    let corner = sheet.TranslatePoint(Point(0.0, 0.0), window |> TopLevel.GetTopLevel).Value
+    let near = Slab.enlarged sheet.Bounds.Size
+
+    let grounded number =
+        let number = Rect.Parse(string number)
+
+        { Page = sheet.Bounds.Size / near
+          Number = Rect((number.X - corner.X) / near, (number.Y - corner.Y) / near, number.Width / near, number.Height / near) }
+
+    let there place = Point.op_Addition (corner, Point.op_Multiply (place, near))
+    grounded, there
+
+/// <summary>
 /// The names of all that is open over the script of a window.
 /// </summary>
 /// <param name="window">The window.</param>
@@ -1079,6 +1113,15 @@ let private opened window =
     |> Seq.filter (fun image -> image.Source |> Option.ofObj |> Option.isSome)
     |> Seq.map (Avalonia.Automation.AutomationProperties.GetName >> string)
     |> List.ofSeq
+
+/// <summary>
+/// What the open editors of a window are drawn on.
+/// </summary>
+/// <param name="name">Words of the name of the one that is open.</param>
+/// <param name="window">The window.</param>
+/// <returns>What it is drawn on.</returns>
+let private sheetOf name window =
+    (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains(string name))
 
 /// <summary>
 /// The middle of what the open steps of a text have for a finger.
@@ -1091,20 +1134,20 @@ let private opened window =
 let private reaching wanted grid number window =
     let window = window |> TopLevel.GetTopLevel
     let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " bar ")
-    let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-    let there = Rect.Parse(string number).Translate(Vector(-corner.X, -corner.Y))
-    let ground = { Page = sheet.Bounds.Size; Number = there.WithWidth(min 90.0 there.Width) }
+    let grounded, there = window |> scaled sheet
+    let number = Rect.Parse(string number)
+    let ground = number.WithWidth(min 90.0 number.Width) |> grounded
 
     let found =
-        [ for across in 0..3 .. int sheet.Bounds.Width do
-              for down in 0..3 .. int sheet.Bounds.Height do
+        [ for across in 0..3 .. int ground.Page.Width do
+              for down in 0..3 .. int ground.Page.Height do
                   let place = Point(float across, float down)
 
                   match grid |> Gridplate.touched place ground = Some wanted with
                   | true -> place
                   | false -> () ]
 
-    Point((found |> List.averageBy _.X) + corner.X, (found |> List.averageBy _.Y) + corner.Y)
+    Point(found |> List.averageBy _.X, found |> List.averageBy _.Y) |> there
 
 /// <summary>
 /// A text of hits opens as its steps. A touch writes a hit, a finger that is drawn over the steps writes them all in one, and what repeats can be changed in one place alone.
@@ -1151,12 +1194,16 @@ let ``the border of the keyboard opens the whole text`` () =
         window |> clicked number.Center
         pass 1.0
         Assert.Contains("a · note 1 of 4 a3", opened window)
-        window |> clicked (Point(number.Center.X, number.Bottom + 14.0 + 226.0))
+        let grounded, there = window |> scaled (sheetOf " · note " window)
+        let plate = number |> grounded |> Keyplate.beside (Key.at editor.Text 9 |> Option.get)
+        window |> clicked (Point(plate.Center.X, plate.Bottom - 4.0) |> there)
         pass 1.0
         Assert.Contains("a · notes bar 1 of 1", opened window)
         let text = Rect(number.X, number.Y, 90.0, number.Height)
         let grid = Grid.at editor.Text 9 |> Option.get
-        let at wanted = window |> reaching (Dabs wanted) grid text
+        window |> clicked (window |> reaching (Dabs(Dab.Octave 1)) grid text)
+        pass 1.0
+        let at wanted = window |> reaching (Dabs wanted) (grid |> Grid.dabbed (Dab.Octave 1)) text
         let from, until = at (Dab.Key(1, 64)), at (Dab.Key(3, 64))
         window.MouseMove(from, RawInputModifiers.None)
         window.MouseDown(from, MouseButton.Left, RawInputModifiers.None)
@@ -1179,13 +1226,12 @@ let ``a filter is led by its curve`` () =
         window |> clicked number.Center
         pass 1.0
         Assert.Contains("a · filter 200.0 Hz · Q 1", opened window)
-        let sheet = (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · filter ")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
+        let grounded, there = window |> scaled (sheetOf " · filter " window)
         let whole = line.Substring(line.IndexOf "Filter")
         let left = number.X - number.Width * float (line.IndexOf "200.0" - line.IndexOf "Filter") / 5.0
-        let first = Rect(left - corner.X, number.Y - corner.Y, min 90.0 (number.Width * float whole.Length / 5.0), number.Height)
-        let plate = { Page = sheet.Bounds.Size; Number = first } |> Curveplate.beside
-        let at (across, up) = Point(corner.X + plate.X + 24.0 + 336.0 * across, corner.Y + plate.Y + 56.0 + 142.0 * (1.0 - up))
+        let first = Rect(left, number.Y, min 90.0 (number.Width * float whole.Length / 5.0), number.Height)
+        let plate = first |> grounded |> Curveplate.beside
+        let at (across, up) = Point(plate.X + 24.0 + 336.0 * across, plate.Y + 56.0 + 142.0 * (1.0 - up)) |> there
         let from, until = at (1.0 / 3.0, 0.5), at (2.0 / 3.0, 0.75)
         window.MouseMove(from, RawInputModifiers.None)
         window.MouseDown(from, MouseButton.Left, RawInputModifiers.None)
@@ -1210,13 +1256,12 @@ let ``an even spread is turned by its ring`` () =
         window |> clicked number.Center
         pass 1.0
         Assert.Contains("a · even spread 5 on 16", opened window)
-        let sheet = (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · even spread ")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
+        let grounded, there = window |> scaled (sheetOf " · even spread " window)
         let whole = line.Substring(line.IndexOf "Hits")
         let left = number.X - number.Width * 5.0 / 6.0
-        let first = Rect(left - corner.X, number.Y - corner.Y, min 90.0 (number.Width * float whole.Length / 6.0), number.Height)
-        let plate = { Page = sheet.Bounds.Size; Number = first } |> Ringplate.beside
-        let at across down = Point(corner.X + plate.X + across, corner.Y + plate.Y + down)
+        let first = Rect(left, number.Y, min 90.0 (number.Width * float whole.Length / 6.0), number.Height)
+        let plate = first |> grounded |> Ringplate.beside
+        let at across down = Point(plate.X + across, plate.Y + down) |> there
         let from, until = at 116.0 62.0, at 190.0 136.0
         window.MouseMove(from, RawInputModifiers.None)
         window.MouseDown(from, MouseButton.Left, RawInputModifiers.None)
@@ -1247,14 +1292,12 @@ let ``a section is carried to another place`` () =
         window |> clicked number.Center
         pass 1.0
         Assert.Contains("order of the sections Dawn · bars 1 to 8", opened window)
-        let sheet = (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains "order of the sections")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
+        let grounded, there = window |> scaled (sheetOf "order of the sections" window)
         let letter = number.Width / 4.0
-        let first = Rect(number.X - 2.0 * letter - corner.X, number.Y - corner.Y, min 90.0 (letter * float list.Length), number.Height)
-        let ground = { Page = sheet.Bounds.Size; Number = first }
+        let ground = Rect(number.X - 2.0 * letter, number.Y, min 90.0 (letter * float list.Length), number.Height) |> grounded
         let suite = script.IndexOf "Dawn" |> Fandango.Scene.Suite.at script |> Option.get
         let plate = suite |> Suiteplate.beside ground
-        let at across down = Point(corner.X + plate.X + across, corner.Y + plate.Y + down)
+        let at across down = Point(plate.X + across, plate.Y + down) |> there
         let room = plate.Width - 36.0
         let from, until = at (18.0 + room / 6.0) 90.0, at (18.0 + 5.0 * room / 6.0) 90.0
         window.MouseMove(from, RawInputModifiers.None)
@@ -1281,7 +1324,9 @@ let ``bars are picked from a row of steps`` () =
         window |> clicked number.Center
         pass 1.0
         Assert.Contains("a · together 4 bars", opened window)
-        window |> clicked (Point(number.Center.X, number.Bottom + 14.0 + 68.0) + Vector(187.0, 0.0))
+        let grounded, there = window |> scaled (sheetOf " · together " window)
+        let plate = number |> grounded |> Faceplate.beside
+        window |> clicked (Point(plate.Right - 36.0, plate.Y + 68.0) |> there)
         pass 1.0
         Assert.Equal("let a = tune |> Bars.together 64<bar>", editor.Text)
         window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null)
@@ -1298,8 +1343,11 @@ let ``a tempo is turned and tapped`` () =
         pass 1.0
         Assert.Contains("a · tempo 138.0 bpm", opened window)
 
+        let grounded, there = window |> scaled (sheetOf " · tempo " window)
+        let plate = number |> grounded |> Dialplate.beside
+
         for _ in 1..3 do
-            window |> clicked (Point(number.Center.X, number.Bottom + 14.0) + Vector(242.0 - 0.36 * 330.0, 118.0))
+            window |> clicked (Point(plate.X + 242.0, plate.Y + 118.0) |> there)
             pass 0.6
 
         Assert.Equal("let a = [ b ] |> Song.inOrder 100.0<bpm>", editor.Text)
@@ -1427,17 +1475,16 @@ let ``a note is chosen on the keyboard that opens over it`` () =
         pass 1.0
         Assert.Equal(Some "bass · note 1 of 4 a1", keyboardOf window)
         let before = List.length !played
-        let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · note ")
-        let page = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-        let plate = { Page = sheet.Bounds.Size; Number = (note 12).Translate(Vector(-page.X, -page.Y)) } |> Keyplate.beside (Key.at editor.Text 12 |> Option.get)
-        let left, foot = page.X + plate.X, page.Y + plate.Y + 136.0
-        window |> clicked (Point(left + 24.0 + 24.0 * 0.5, foot))
+        let grounded, there = window |> scaled (sheetOf " · note " window)
+        let plate = note 12 |> grounded |> Keyplate.beside (Key.at editor.Text 12 |> Option.get)
+        let left, foot = plate.X, plate.Y + 136.0
+        window |> clicked (Point(left + 24.0 + 24.0 * 0.5, foot) |> there)
         pass 0.1
         Assert.Equal("let bass = \"c1 . c2 e2\" |> Notes.on Synths.tightBass", editor.Text)
         Assert.Equal(Some "bass · note 1 of 4 c1", keyboardOf window)
         Assert.Equal(before + 1, List.length !played)
         Assert.Equal(editor.Text, List.head !played)
-        window |> clicked (Point(left + 24.0 + 71.0 + 30.0, foot + 28.0))
+        window |> clicked (Point(left + 24.0 + 71.0 + 30.0, foot + 28.0) |> there)
         pass 0.1
         Assert.Equal("let bass = \"c1! . c2 e2\" |> Notes.on Synths.tightBass", editor.Text)
         editor.Undo() |> ignore
@@ -1494,19 +1541,20 @@ let private withRows act =
 
         let touch reach =
             let sheet = sheet ()
-            let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
+            let near = Slab.enlarged sheet.Bounds.Size
+            let _, there = window |> scaled sheet
             let roll = Roll.at editor.Text (editor.Text.IndexOf "(b_3" |> max (editor.Text.IndexOf "[ (" + 2)) |> Option.get
             let row = System.Text.RegularExpressions.Regex.Match(keyboardOf window |> Option.get, "row (\\d+)").Groups[1].Value |> int
             let column, row = snd reach, row - 1
             let open' = roll |> Roll.poked (Poke.Go(row, fst column, snd column))
-            let page = sheet.Bounds.Size
+            let page = sheet.Bounds.Size / near
 
             let place =
                 Seq.allPairs (seq { 0.0 .. 6.0 .. page.Height }) (seq { 0.0 .. 6.0 .. page.Width })
                 |> Seq.map (fun (down, across) -> Point(across, down))
                 |> Seq.find (fun place -> (open' |> Rollplate.touched place page) = Some(fst reach))
 
-            window |> clicked (Point(corner.X + place.X, corner.Y + place.Y))
+            window |> clicked (there place)
             pass 1.0
 
         act window editor pass (fun words -> note (editor.Text.IndexOf(string words))) touch played)
@@ -1520,10 +1568,9 @@ let ``the border of the keyboard opens the whole row`` () =
         window |> clicked (note "b_3").Center
         pass 1.0
         Assert.Equal(Some "page · row 1 of 3 b_3", keyboardOf window)
-        let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · row ")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-        let plate = { Page = sheet.Bounds.Size; Number = (note "b_3").Translate(Vector(-corner.X, -corner.Y)) } |> Keyplate.beside (Key.at editor.Text (editor.Text.IndexOf "b_3") |> Option.get)
-        window |> clicked (Point(corner.X + plate.X + 5.0, corner.Y + plate.Y + 90.0))
+        let grounded, there = window |> scaled (sheetOf " · row " window)
+        let plate = note "b_3" |> grounded |> Keyplate.beside (Key.at editor.Text (editor.Text.IndexOf "b_3") |> Option.get)
+        window |> clicked (Point(plate.X + 5.0, plate.Y + 90.0) |> there)
         pass 1.0
         Assert.Equal(Some "page · row 1 of 3 b3", keyboardOf window)
         window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.None, null)
@@ -1588,10 +1635,9 @@ let ``a row is changed by touch alone`` () =
         Assert.Equal(rows.Replace("(b_3, pl, v51, ___)", "(c_4, pl, ___, ___)"), editor.Text)
         touch (Undoes, (0, Slot.Pitch))
         Assert.Equal(rows, editor.Text)
-        let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · row ")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-        let plate = Roll.at editor.Text (editor.Text.IndexOf "(b_3") |> Option.get |> Rollplate.beside sheet.Bounds.Size
-        window |> clicked ((plate.Size |> Slab.shutting Slab.corner).Center + Vector(corner.X + plate.X, corner.Y + plate.Y))
+        let grounded, there = window |> scaled (sheetOf " · row " window)
+        let plate = Roll.at editor.Text (editor.Text.IndexOf "(b_3") |> Option.get |> Rollplate.beside (grounded (note "b_3")).Page
+        window |> clicked ((plate.Size |> Slab.shutting Slab.corner).Center + Vector(plate.X, plate.Y) |> there)
         pass 1.0
         Assert.Equal(None, keyboardOf window))
 
@@ -1614,6 +1660,188 @@ let ``an editor is closed in the corner where its system closes windows`` () =
     Assert.Equal(expected, Slab.corner)
 
 /// <summary>
+/// How small the smallest thing on a page is that a finger can touch.
+/// </summary>
+/// <param name="page">How large the page is.</param>
+/// <param name="touched">What is touched at a place.</param>
+/// <returns>The shorter side of it.</returns>
+let private pressed page touched =
+    let page = Rect(size = page)
+    let step = 2.0
+
+    let found =
+        [ for across in 0.0 .. step .. page.Width do
+              for down in 0.0 .. step .. page.Height do
+                  match touched (Point(across, down)) with
+                  | Some touch -> touch, (across, down)
+                  | None -> () ]
+        |> List.groupBy fst
+
+    Assert.True(List.length found > 5)
+
+    found
+    |> List.map (fun (_, places) ->
+        let across, down = places |> List.map snd |> List.unzip
+        step + min (List.max across - List.min across) (List.max down - List.min down))
+    |> List.min
+
+/// <summary>
+/// Everything that is pressed on an editor is large enough for a finger in a window of the usual size, and nothing falls off the page in the smallest one.
+/// </summary>
+[<Fact>]
+let ``everything on an editor can be pressed with a finger`` () =
+    let middle = Size(1148.0, 602.0)
+    let near = Slab.enlarged middle
+    let ground = { Page = middle / near; Number = Rect(100.0, 30.0, 40.0, 12.0) }
+    let held take text word = (string text).IndexOf(string word) |> take text |> Option.get
+    let page = "[ (a_1, pl, v51, ___), (hit, ki, ___, ___)\n  (c_2, __, ___, ___), (___, __, ___, ___)\n  (___, __, ___, ___), (hit, __, ___, ___) ]\n|> Tracker.rows 4<row/beat>"
+    let hits = held Grid.at "let a = \"x . :8 | %\" |> Hits.on hat" "x"
+    let notes = held Grid.at "let a = \"a2 . :8 | %\" |> Notes.on bass" ". :8"
+    let roll = held Roll.at page "c_2"
+
+    let suite =
+        held Fandango.Scene.Suite.at "let song = [ Dawn; Noon ] |> List.map play |> Song.inOrder 120.0<bpm>\nlet play part =\n    match part with\n    | Dawn -> [ a ] |> Bars.together 8<bar>\n    | Noon -> [ b ] |> Bars.together 8<bar>" "Dawn"
+
+    let ring = held Ring.at "let a = hat |> Hits.evenly 5<hit> 16<step>" "evenly"
+    let rack = held Rack.at ("let a = b" + String.replicate 30 " |> Part.volume -7.0<dB>") "a"
+
+    let steady touch =
+        match touch with
+        | Does(Poke.Press _ | Poke.Volume _) -> false
+        | _ -> true
+
+    let turned touch =
+        match touch with
+        | Twist.Rim _ -> false
+        | _ -> true
+
+    for size in
+        [ (fun place -> hits |> Gridplate.touched place ground) |> pressed ground.Page
+          (fun place -> roll |> Rollplate.touched place ground.Page |> Option.filter steady) |> pressed ground.Page
+          (fun place -> suite |> Suiteplate.touched place ground) |> pressed ground.Page
+          (fun place -> rack |> Rackplate.touched place ground) |> pressed ground.Page
+          (fun place -> ring |> Ringplate.touched place ground |> Option.filter turned) |> pressed ground.Page ] do
+        Assert.True(near * size >= 36.0, $"{near * size}")
+
+    let keys = (fun place -> notes |> Gridplate.touched place ground) |> pressed ground.Page
+    Assert.True(near * keys >= 22.0, $"{near * keys}")
+
+    let small = Size(848.0, 382.0)
+    let least = small / Slab.enlarged small
+    let whole = Rect(size = least)
+    let ground = { Page = least; Number = Rect(100.0, 30.0, 40.0, 12.0) }
+
+    for plate in [ hits |> Gridplate.beside ground; notes |> Gridplate.beside ground; roll |> Rollplate.beside least; rack |> Rackplate.beside ground; Domeplate.beside ground ] do
+        Assert.True(whole.Contains plate, $"{plate} in {whole}")
+
+/// <summary>
+/// The name of a sound opens all its numbers as dials. One that is drawn upwards is written when it is let go, and Escape puts back every one of them.
+/// </summary>
+[<Fact>]
+let ``the dials of a sound are turned by a finger`` () =
+    let line = "let squelch = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0) |> Synth.level 0.3"
+
+    withScript line 4 7 (fun window editor pass number _ ->
+        window |> clicked number.Center
+        pass 1.0
+        Assert.Contains("squelch · all its numbers cutoff 200.0 Hz", opened window)
+        let grounded, there = window |> scaled (sheetOf " · all its numbers " window)
+        let ground = grounded number
+        let rack = Rack.at line 5 |> Option.get
+
+        let places =
+            [ for across in 0.0 .. 4.0 .. ground.Page.Width do
+                  for down in 0.0 .. 4.0 .. ground.Page.Height do
+                      match rack |> Rackplate.touched (Point(across, down)) ground with
+                      | Some(Turn.Dial 2) -> Point(across, down)
+                      | Some _
+                      | None -> () ]
+
+        let from = Point(places |> List.averageBy _.X, places |> List.averageBy _.Y)
+        let until = from + Vector(0.0, -30.0) |> there
+        window.MouseMove(there from, RawInputModifiers.None)
+        window.MouseDown(there from, MouseButton.Left, RawInputModifiers.None)
+        window.MouseMove(until, RawInputModifiers.LeftMouseButton)
+        pass 0.1
+        Assert.Equal(line, editor.Text)
+        window.MouseUp(until, MouseButton.Left, RawInputModifiers.None)
+        pass 0.1
+        Assert.Equal(line.Replace("level 0.3", "level 0.5"), editor.Text)
+        Assert.Contains("squelch · all its numbers level 0.5", opened window)
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null)
+        window.KeyPress(Key.Right, RawInputModifiers.Shift, PhysicalKey.ArrowRight, null)
+        pass 0.1
+        Assert.Contains("lowPassAt 202.0<Hz>", editor.Text)
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null)
+        pass 1.0
+        Assert.Equal(line, editor.Text))
+
+/// <summary>
+/// The sliders that stand in the script of a window, by what they say.
+/// </summary>
+/// <param name="window">The window.</param>
+/// <returns>Each slider with its words.</returns>
+let private slidersOf window =
+    (window |> TopLevel.GetTopLevel).GetVisualDescendants().OfType<Image>()
+    |> Seq.map (fun image -> string (Avalonia.Automation.AutomationProperties.GetName image), image)
+    |> Seq.filter (fun (name, _) -> name.StartsWith "slider ")
+    |> List.ofSeq
+
+/// <summary>
+/// The pin on a fader keeps its slider in the script, right after the number. A finger draws it, the script is written when it is lifted, and the pin takes it away again.
+/// </summary>
+[<Fact>]
+let ``a slider is kept in the line of its number`` () =
+    let line = "let squelch = saw |> Synth.level 0.3 |> Sound.lasting 0.5<s>"
+
+    withScript line (line.IndexOf "0.3") 3 (fun window editor pass number _ ->
+        let place () =
+            let from = AvaloniaEdit.Rendering.BackgroundGeometryBuilder.GetRectsForSegment(editor.TextArea.TextView, AvaloniaEdit.Document.TextSegment(StartOffset = line.IndexOf "0.3", Length = 3)).First()
+            editor.TextArea.TextView.TranslatePoint(from.Center, window).Value
+
+        window |> clicked number.Center
+        pass 1.0
+        let grounded, there = window |> scaled (sheetOf "squelch · level" window)
+        let plate = Rect(number.X, number.Y, min 90.0 number.Width, number.Height) |> grounded |> Faceplate.beside
+        let tack = (plate.Size |> Slab.tack 0).Center
+        window |> clicked (Point(plate.X + tack.X, plate.Y + tack.Y) |> there)
+        pass 1.0
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null)
+        pass 1.0
+        Assert.Equal(line, editor.Text)
+        let name, slider = slidersOf window |> List.exactlyOne
+        Assert.Equal("slider squelch · level 0.3", name)
+        let corner = slider.TranslatePoint(Point(0.0, 0.0), window).Value
+        Assert.InRange(corner.X - (place ()).X, 0.0, 40.0)
+        let at share = corner + Vector(15.0 + share * (Slider.size.Width - 30.0), 20.0)
+        window.MouseMove(at 0.3, RawInputModifiers.None)
+        window.MouseDown(at 0.3, MouseButton.Left, RawInputModifiers.None)
+        window.MouseMove(at 0.8, RawInputModifiers.LeftMouseButton)
+        pass 0.1
+        Assert.Equal(line, editor.Text)
+        Assert.Equal("slider squelch · level 0.8", slidersOf window |> List.exactlyOne |> fst)
+        window.MouseUp(at 0.8, MouseButton.Left, RawInputModifiers.None)
+        pass 0.1
+        Assert.Equal(line.Replace("0.3", "0.8"), editor.Text)
+        Assert.Equal("slider squelch · level 0.8", slidersOf window |> List.exactlyOne |> fst)
+        editor.Undo() |> ignore
+        pass 0.1
+        Assert.Equal(line, editor.Text)
+        editor.Document.Insert(0, "let first = 1\n")
+        pass 0.1
+        Assert.Equal("slider squelch · level 0.3", slidersOf window |> List.exactlyOne |> fst)
+        editor.Document.Remove(0, 14)
+        pass 0.1
+        editor.TextArea.Focus() |> ignore
+        editor.CaretOffset <- line.IndexOf "0.3" + 1
+        window.KeyPress(Key.F3, RawInputModifiers.None, PhysicalKey.F3, null)
+        pass 1.0
+        window.KeyPress(Key.K, RawInputModifiers.None, PhysicalKey.K, "k")
+        pass 1.0
+        Assert.Empty(slidersOf window)
+        Assert.Equal(line, editor.Text))
+
+/// <summary>
 /// Every editor there is has the button that closes it, and a touch of it closes the editor and writes nothing.
 /// </summary>
 [<Fact>]
@@ -1629,6 +1857,7 @@ let ``every editor is closed by its cross`` () =
           "let a = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0)", "Filter.lowPassAt 200.0<Hz> (Q 1.0)", (fun _ _ ground -> Curveplate.beside ground)
           "let a = hat |> Hits.evenly 5<hit> 16<step>", "evenly", (fun _ _ ground -> Ringplate.beside ground)
           "let a = tune |> Bars.together 4<bar>", "4<bar>", (fun _ _ ground -> Faceplate.beside ground)
+          "let squelch = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0) |> Synth.level 0.3", "squelch", (fun text word ground -> held Rack.at text word |> Rackplate.beside ground)
           "let song = [ Dawn; Noon; Dusk ] |> List.map play |> Song.inOrder 120.0<bpm>\nlet play part =\n    match part with\n    | Dawn -> [ a ] |> Bars.together 8<bar>\n    | Noon -> [ b ] |> Bars.together 8<bar>\n    | Dusk -> [ a; b ] |> Bars.together 8<bar>", "Dawn", (fun text word ground -> held Fandango.Scene.Suite.at text word |> Suiteplate.beside ground) ]
 
     for text, word, beside in editors do
@@ -1642,11 +1871,10 @@ let ``every editor is closed by its cross`` () =
             window |> clicked (Point(number.X + 6.0, number.Center.Y))
             pass 1.0
             let sheet = (opened () |> List.exactlyOne).GetVisualAncestors().OfType<Panel>().First()
-            let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-            let first = Rect(number.X - corner.X, number.Y - corner.Y, min 90.0 number.Width, number.Height)
-            let plate = { Page = sheet.Bounds.Size; Number = first } |> beside text word
+            let grounded, there = window |> scaled sheet
+            let plate = Rect(number.X, number.Y, min 90.0 number.Width, number.Height) |> grounded |> beside text word
             let cross = (plate.Size |> Slab.shutting Slab.corner).Center
-            window |> clicked (Point(corner.X + plate.X + cross.X, corner.Y + plate.Y + cross.Y))
+            window |> clicked (Point(plate.X + cross.X, plate.Y + cross.Y) |> there)
             pass 1.0
             Assert.True(List.isEmpty (opened ()), $"still open: {word}")
             Assert.Equal(text, editor.Text))
@@ -1688,14 +1916,14 @@ let ``a finger pushes the page up`` () =
     withRows (fun window editor pass note _ _ ->
         window |> clicked (note "v51").Center
         pass 1.0
-        let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · row ")
-        let corner = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
+        let grounded, there = window |> scaled (sheetOf " · row " window)
         let roll = Roll.at rows (rows.IndexOf "v51") |> Option.get
-        let plate = roll |> Rollplate.beside sheet.Bounds.Size
-        let from = Point(corner.X + plate.Center.X, corner.Y + plate.Y + 180.0)
+        let plate = roll |> Rollplate.beside (grounded (note "v51")).Page
+        let from = Point(plate.Center.X, plate.Y + 180.0) |> there
+        let until = Point(plate.Center.X, plate.Y + 180.0 - 2.0 * Rollplate.each) |> there
         window.MouseDown(from, MouseButton.Left, RawInputModifiers.None)
-        window.MouseMove(from + Vector(0.0, -2.0 * Rollplate.each), RawInputModifiers.None)
-        window.MouseUp(from + Vector(0.0, -2.0 * Rollplate.each), MouseButton.Left, RawInputModifiers.None)
+        window.MouseMove(until, RawInputModifiers.None)
+        window.MouseUp(until, MouseButton.Left, RawInputModifiers.None)
         pass 1.0
         Assert.Equal(Some "page · row 3 of 3 v20", keyboardOf window)
         Assert.Equal(rows, editor.Text))
@@ -1813,13 +2041,12 @@ let private withPlace act =
         window |> clicked number.Center
         pass 1.0
         let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · place ").GetVisualAncestors().OfType<Panel>().First()
-        let page = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-        let ground = { Page = sheet.Bounds.Size; Number = number.Translate(Vector(-page.X, -page.Y)) }
+        let grounded, there = window |> scaled sheet
+        let ground = grounded number
 
         let standing change =
             let sound, shadow, handle = Perch.at text 26 |> Option.get |> change |> Domeplate.standing ground
-            let shift = Vector(page.X, page.Y)
-            sound + shift, shadow + shift, handle + shift
+            there sound, there shadow, there handle
 
         act window editor pass standing asked)
 
@@ -1856,11 +2083,11 @@ let ``a place is led over the floor, heard as it moves, and written when it is l
         window.MouseUp(until, MouseButton.Left, RawInputModifiers.None)
         pass 0.1
         Assert.Equal("let bass = 1 |> Part.at (Place.at 90.0<degree> 1.5<metre>)", editor.Text)
-        let after, _, _ = standing (put (1.5, 0.0, 1.0))
-        let handle = until + Vector(0.0, -26.0)
+        let _, _, after = standing (put (1.5, 0.0, 1.0))
+        let _, _, handle = standing (put (1.5, 0.0, 0.0))
         window.MouseMove(handle, RawInputModifiers.None)
         window.MouseDown(handle, MouseButton.Left, RawInputModifiers.None)
-        window.MouseMove(after + Vector(0.0, -26.0), RawInputModifiers.LeftMouseButton)
+        window.MouseMove(after, RawInputModifiers.LeftMouseButton)
         pass 0.1
         Assert.Equal("place 1.50 0.00 1.00", List.head !asked)
         window.MouseUp(after, MouseButton.Left, RawInputModifiers.None)
@@ -1882,12 +2109,12 @@ let ``the places of a path are led one after the other`` () =
         pass 1.0
         Assert.Equal(Some "bass · place far", domeOf window)
         let sheet = window.GetVisualDescendants().OfType<Image>().First(fun image -> (string (Avalonia.Automation.AutomationProperties.GetName image)).Contains " · place ").GetVisualAncestors().OfType<Panel>().First()
-        let page = sheet.TranslatePoint(Point(0.0, 0.0), window).Value
-        let ground = { Page = sheet.Bounds.Size; Number = number.Translate(Vector(-page.X, -page.Y)) }
+        let grounded, there = window |> scaled sheet
+        let ground = grounded number
 
         let standing change =
             let sound, _, _ = Perch.at text (text.IndexOf "Place.near") |> Option.get |> change |> Domeplate.standing ground
-            sound + Vector(page.X, page.Y)
+            there sound
 
         let from, until = standing id, standing (put (1.5, 0.0, 0.0))
         window.MouseMove(from, RawInputModifiers.None)

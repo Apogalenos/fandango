@@ -472,28 +472,9 @@ module Curve =
     /// <returns>The replacement, and the curve once it is made. Nothing, when the script says so already, or says something else there now.</returns>
     /// <example><code>curve |> Curve.led Fader.coarse (0.4, 0.8) |> Curve.kept text</code></example>
     let kept text curve =
-        let text = string text
-
-        let there =
-            curve.From + curve.Long <= text.Length
-            && curve.Numbers |> List.forall (fun fader -> text.AsSpan().Slice(min fader.From text.Length).StartsWith(fader.Written.AsSpan(), StringComparison.Ordinal))
-
-        match there with
-        | false -> None
-        | true ->
-            let before = text.Substring(curve.From, curve.Long)
-
-            let written, numbers, further =
-                (((before, [], 0)), curve.Numbers)
-                ||> List.fold (fun (words, numbers, further) fader ->
-                    let put = Fader.figure fader
-                    let at = fader.From - curve.From + further
-                    let words = words.Remove(at, String.length fader.Written).Insert(at, put)
-                    words, { fader with From = fader.From + further; Written = put } :: numbers, further + String.length put - String.length fader.Written)
-
-            match written = before with
-            | true -> None
-            | false -> Some({ Start = curve.From; Gone = curve.Long; Put = written }, roomy { curve with Long = curve.Long + further; Numbers = List.rev numbers })
+        curve.Numbers
+        |> Fader.rewritten text curve.From curve.Long
+        |> Option.map (fun (put, numbers) -> put, roomy { curve with Long = String.length put.Put; Numbers = numbers })
 
     /// <summary>
     /// The held point in words.

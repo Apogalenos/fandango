@@ -54,15 +54,17 @@ module Gridplate =
             Line: int
             /// How many lines there are.
             Lines: int
+            /// How many octaves of keys are in sight.
+            Octaves: int
         }
 
     let private side = 18.0
 
     let private head = 62.0
 
-    let private key = 7.0
+    let private key = 15.0
 
-    let private piano = 30.0
+    let private piano = 40.0
 
     /// <summary>
     /// Where everything stands, on a page of a size.
@@ -83,22 +85,27 @@ module Gridplate =
 
         let lines = (count + line - 1) / line
 
+        let octaves =
+            match page.Height >= 24.0 * key + 204.0 with
+            | true -> 2
+            | false -> 1
+
         let left, high =
             match grid.Sort with
             | Hits -> side, 44.0 * float lines
             | Pedal -> side, 40.0 * float lines
             | Strengths -> side, 96.0
-            | Notes -> side + piano, key * 12.0 * float Grid.octaves
+            | Notes -> side + piano, key * 12.0 * float octaves
 
-        let wide = 60.0 + 28.0 * float line |> max 384.0 |> min 520.0 |> min (page.Width - 20.0)
+        let wide = 60.0 + 32.0 * float line |> max 384.0 |> min 620.0 |> min (page.Width - 20.0)
         let field = Rect(left, head, wide - side - left, high)
 
         let strip =
             match Grid.bars grid with
             | [ _ ] -> Rect(side, field.Bottom, wide - 2.0 * side, 0.0)
-            | _ -> Rect(side, field.Bottom + 10.0, wide - 2.0 * side, 24.0)
+            | _ -> Rect(side, field.Bottom + 8.0, wide - 2.0 * side, 28.0)
 
-        let pads = Rect(side, strip.Bottom + 10.0, wide - 2.0 * side, 30.0)
+        let pads = Rect(side, strip.Bottom + 8.0, wide - 2.0 * side, 30.0)
 
         let bottom =
             match Grid.shared grid with
@@ -110,7 +117,8 @@ module Gridplate =
           Strip = strip
           Pads = pads
           Line = line
-          Lines = lines }
+          Lines = lines
+          Octaves = octaves }
 
     /// <summary>
     /// Where the steps open.
@@ -198,12 +206,13 @@ module Gridplate =
     /// The key at a height of a roll of notes.
     /// </summary>
     /// <param name="down">How far down, from nought to one.</param>
+    /// <param name="ground">The page and the text.</param>
     /// <param name="grid">The steps.</param>
     /// <returns>The number of the key.</returns>
-    /// <example><code>grid |> Gridplate.pitched 0.5</code></example>
-    let pitched down grid =
+    /// <example><code>grid |> Gridplate.pitched 0.5 ground</code></example>
+    let pitched down ground grid =
         let { Grid.Lowest = lowest } = grid
-        let rows = 12 * Grid.octaves
+        let rows = 12 * (laid ground.Page grid).Octaves
         12 * (lowest + 1) + rows - 1 - (down * float rows |> int |> min (rows - 1))
 
     /// <summary>
@@ -233,7 +242,7 @@ module Gridplate =
                 | Hits
                 | Pedal -> Some(Dabs(Paint(step, grid |> Grid.touched step)))
                 | Strengths -> Some(Dabs(Paint(step, int (round (100.0 * (1.0 - down))))))
-                | Notes -> Some(Dabs(Dab.Key(step, grid |> pitched down)))
+                | Notes -> Some(Dabs(Dab.Key(step, grid |> pitched down ground)))
             | false, true -> [ 0 .. count - 1 ] |> List.tryFind (fun bar -> (chip layout count bar).Contains on) |> Option.map (Dab.Bar >> Dabs)
             | false, false -> None)
 
@@ -271,7 +280,7 @@ module Gridplate =
         let field = layout.Field
         let ink = Color.Parse plate.Slab.Tone.Ink
 
-        for number in 12 * (int plate.View + 1) .. 12 * (int plate.View + 2 + Grid.octaves) - 1 do
+        for number in 12 * (int plate.View + 1) .. 12 * (int plate.View + 2 + layout.Octaves) - 1 do
             let from = field.Bottom - key * (float number - 12.0 * (plate.View + 1.0) + 1.0)
             let black = List.contains (number % 12) [ 1; 3; 6; 8; 10 ]
             let ringing = plate.Ringing |> List.filter (fst >> (=) number) |> List.map (fun (_, age) -> exp (-2.6 * age)) |> List.fold max 0.0
@@ -288,8 +297,8 @@ module Gridplate =
             match black, number % 12 with
             | true, _ -> drawing.DrawRectangle(brush 0.05 ink, null, Rect(field.X, from, field.Width, key))
             | false, 0 ->
-                let words = number |> Notation.pitch plate.Slab.Notation |> lettered 7.0 FontWeight.SemiBold (brush 0.7 Colors.Black)
-                drawing.DrawText(words, Point(field.X - 14.0, from + (key - words.Height) / 2.0))
+                let words = number |> Notation.pitch plate.Slab.Notation |> lettered 10.0 FontWeight.SemiBold (brush 0.7 Colors.Black)
+                drawing.DrawText(words, Point(field.X - 5.0 - words.Width, from + (key - words.Height) / 2.0))
                 drawing.DrawRectangle(brush 0.25 ink, null, Rect(field.X, from + key - 0.4, field.Width, 0.8))
             | false, _ -> ()
 
@@ -355,6 +364,12 @@ module Gridplate =
 
                 match down.Accented with
                 | true -> drawing.DrawRectangle(brush 0.95 Colors.White, null, Rect(room.X + 2.6, from + 2.0, 2.4, key - 4.0), 1.0, 1.0)
+                | false -> ()
+
+                let name = down.Number |> Notation.pitch plate.Slab.Notation |> lettered 10.0 FontWeight.SemiBold (brush strength (Color.Parse plate.Slab.Tone.Panel))
+
+                match name.Width + 8.0 <= long with
+                | true -> drawing.DrawText(name, Point(room.X + 6.0, from + (key - name.Height) / 2.0))
                 | false -> ()
 
                 let beyond edge = drawing.DrawRectangle(brush strength plate.Slab.Colour, null, Rect(room.Center.X - 7.0, edge, 14.0, 3.0), 1.5, 1.5)

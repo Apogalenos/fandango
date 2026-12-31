@@ -27,7 +27,7 @@ type Faceplate =
 
 module Faceplate =
 
-    let size = Size(348.0, 116.0)
+    let size = Size(384.0, 116.0)
 
     let private side = 24.0
 
@@ -232,7 +232,7 @@ module Faceplate =
         drawing.DrawText(plate.Fader.Title |> lettered 13.0 FontWeight.SemiBold ink, Point(side - 3.0 + leading, 15.0))
         drawing.DrawText(plate.Said |> lettered 11.0 FontWeight.Normal quiet, Point(side - 3.0 + leading, 33.0))
         let number = plate.Fader |> Fader.shown |> lettered 23.0 FontWeight.SemiBold ink
-        drawing.DrawText(number, Point(size.Width - side + 3.0 - trailing - number.Width, 11.0))
+        drawing.DrawText(number, Point(size.Width - side + 3.0 - trailing - tacked plate.Slab - number.Width, 11.0))
         plate.Groove |> Option.iter (fun shaped -> drawing |> barred plate shaped)
 
         match plate.Fader.Gauge.Law with

@@ -53,7 +53,7 @@ module Suiteplate =
 
     let private head = 62.0
 
-    let private lane = 26.0
+    let private lane = 30.0
 
     /// <summary>
     /// Buttons one after another, on as many lines as they need.
@@ -65,8 +65,8 @@ module Suiteplate =
     let private flowed wide top wanted =
         let place (across, down) (plank, long, label) =
             match across > 0.0 && across + long > wide with
-            | true -> (plank, Rect(side, top + down + 34.0, long, 28.0), label), (long + 6.0, down + 34.0)
-            | false -> (plank, Rect(side + across, top + down, long, 28.0), label), (across + long + 6.0, down)
+            | true -> (plank, Rect(side, top + down + 36.0, long, 30.0), label), (long + 6.0, down + 36.0)
+            | false -> (plank, Rect(side + across, top + down, long, 30.0), label), (across + long + 6.0, down)
 
         wanted |> List.mapFold place (0.0, 0.0) |> fst
 
@@ -78,7 +78,7 @@ module Suiteplate =
     /// <returns>The places.</returns>
     let private laid page suite =
         let page = Rect(size = page)
-        let wide = min 540.0 (page.Width - 20.0)
+        let wide = min 620.0 (page.Width - 20.0)
         let room = wide - 2.0 * side
         let count = List.length suite.Things
 
@@ -113,7 +113,7 @@ module Suiteplate =
                     | Blocks.Parts -> says
 
                 Plank.Shoves(Shove.Add says), 38.0 + 6.6 * float words.Length, Both(Icon.More, words))
-            |> flowed room (field.Bottom + 52.0)
+            |> flowed room (field.Bottom + 50.0)
 
         let bottom = own @ offers |> List.map (fun (_, rect, _) -> rect.Bottom) |> List.max
 

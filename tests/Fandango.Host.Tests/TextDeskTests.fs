@@ -86,6 +86,20 @@ let private awaited words seat =
     screen seat
 
 /// <summary>
+/// A memory without habits, which remembers the sliders of songs for as long as it is there.
+/// </summary>
+/// <returns>The memory.</returns>
+let private pinboard () =
+    let sliders = ref Map.empty
+
+    { Recall = fun () -> Habits.none
+      Keep = ignore
+      Reads = fun () -> Notation.English
+      Choose = ignore
+      Kept = fun song -> !sliders |> Map.tryFind song |> Option.defaultValue []
+      Hold = fun song names -> sliders := !sliders |> Map.add song names }
+
+/// <summary>
 /// The text version in a terminal of a hundred and twenty columns and thirty-four lines.
 /// </summary>
 /// <param name="playerFor">Makes the player, given what hears its reports.</param>
@@ -109,7 +123,7 @@ let private playedBy playerFor shelf ask act =
 
         ignore
 
-    let face = output |> TextDesk.desk { Ask = ask; Close = ignore } { Recall = (fun () -> Habits.none); Keep = ignore; Reads = (fun () -> Notation.English); Choose = ignore } shelf "songs" (playerFor (fun score -> played := score :: !played)) (fun () -> !time) (fun tell -> tell 200)
+    let face = output |> TextDesk.desk { Ask = ask; Close = ignore } (pinboard ()) shelf "songs" (playerFor (fun score -> played := score :: !played)) (fun () -> !time) (fun tell -> tell 200)
     use backend = new InMemoryTerminalBackend(TerminalSize(120, 34))
     use terminal = new TerminalInstance(backend)
     let app = TerminalApp(face.Root, terminal, TerminalAppOptions(HostKind = TerminalHostKind.Fullscreen, ExitGesture = Nullable TextDesk.unused))
@@ -910,6 +924,7 @@ let ``every window of the terminal is closed by its cross`` () =
               "let a = 1 |> Part.at Place.near", "Place.near"
               "let a = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0)", "200.0"
               "let a = hat |> Hits.evenly 5<hit> 16<step>", "16<step>"
+              "let squelch = saw |> Synth.level 0.3", "squelch"
               "let page =\n    [ (a_1, pl, v51, ___), (hit, ki, ___, ___) ]\n    |> Tracker.rows 4<row/beat>", "v51" ] do
             seat.Face.Script.Text <- text
             settle seat
@@ -920,6 +935,68 @@ let ``every window of the terminal is closed by its cross`` () =
             click (find "×" |> Option.get)
             Assert.Equal(None, find "×")
             Assert.Equal(text, seat.Face.Script.Text))
+
+/// <summary>
+/// The name of a sound opens all its numbers, one on each line: the arrows go to another and move it, a finger draws it along its line, and Escape puts all of them back.
+/// </summary>
+[<Fact>]
+let ``the numbers of a sound stand one under the other in the terminal`` () =
+    withFader (fun _ seat ->
+        let line = "let squelch = saw |> Filter.lowPassAt 200.0<Hz> (Q 1.0) |> Synth.level 0.3"
+        seat.Face.Script.Text <- line
+        settle seat
+        seat |> press TerminalKey.Home
+        for _ in 1..5 do seat |> press TerminalKey.Right
+        seat |> press TerminalKey.F3
+        Assert.Contains("squelch · all its numbers", screen seat)
+        Assert.Contains("▸ cutoff", screen seat)
+        Assert.Contains("200.0 Hz", screen seat)
+        seat |> press TerminalKey.Up
+        Assert.Contains("▸ level", screen seat)
+        seat |> press TerminalKey.Right
+        Assert.Equal(line.Replace("level 0.3", "level 0.35"), seat.Face.Script.Text)
+        let row, text = (screen seat).Split '\n' |> Array.indexed |> Array.find (fun (_, text) -> text.Contains "▸ level")
+        seat.Driver.Click(text.IndexOf "▸ level" + 15, row)
+        settle seat
+        Assert.Equal(line.Replace("level 0.3", "level 0.0"), seat.Face.Script.Text)
+        seat |> press TerminalKey.Escape
+        Assert.DoesNotContain("all its numbers", screen seat)
+        Assert.Equal(line, seat.Face.Script.Text))
+
+/// <summary>
+/// K keeps the slider of an open number under the script. It is drawn with the mouse, and goes when K is pressed again.
+/// </summary>
+[<Fact>]
+let ``a slider is kept under the script in the terminal`` () =
+    withFader (fun _ seat ->
+        let line = "let squelch = saw |> Synth.level 0.3 |> Sound.lasting 0.5<s>"
+        seat.Face.Script.Text <- line
+        settle seat
+
+        let toggle () =
+            seat.Face.Script.CaretIndex <- line.IndexOf "0.3" + 1
+            settle seat
+            seat |> press TerminalKey.F3
+            Assert.Contains("squelch · level", screen seat)
+            seat.Driver.SendText "k"
+            settle seat
+            seat |> press TerminalKey.Escape
+            settle seat
+
+        toggle ()
+        Assert.Equal(line, seat.Face.Script.Text)
+        let row, text = (screen seat).Split '\n' |> Array.indexed |> Array.find (fun (_, text) -> text.Contains "squelch · level")
+        Assert.Contains("0.3", text.Substring(text.IndexOf "●"))
+        seat.Driver.Click(26 + 29, row)
+        settle seat
+        Assert.Equal(line.Replace("0.3", "1.0"), seat.Face.Script.Text)
+        seat.Driver.Click(26, row)
+        settle seat
+        Assert.Equal(line.Replace("0.3", "0.0"), seat.Face.Script.Text)
+        seat.Face.Script.Text <- line
+        settle seat
+        toggle ()
+        Assert.DoesNotContain("squelch · level", screen seat))
 
 /// <summary>
 /// Where no volume is written F3 opens nothing.

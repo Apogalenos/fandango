@@ -76,7 +76,7 @@ type Dab =
 
 module Grid =
 
-    let octaves = 2
+    let octaves = 1
 
     let rolls = 4
 

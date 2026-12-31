@@ -150,6 +150,15 @@ module SongFile =
 
 module Paper =
 
+    /// <summary>
+    /// What a song is known by on this computer: its file, or its name while it has none.
+    /// </summary>
+    /// <param name="paper">The song.</param>
+    /// <returns>The path or the name. Empty for a new song.</returns>
+    /// <example><code>Paper.blank |> Paper.known</code></example>
+    let known paper =
+        paper.Place |> Option.defaultValue paper.Called
+
     let blank =
         { Called = ""
           Place = None

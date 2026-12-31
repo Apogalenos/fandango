@@ -23,6 +23,7 @@ type Icon =
     | Behind
     | Stacked
     | Apart
+    | Pin
 
 /// <summary>
 /// What stands on a button.
@@ -58,6 +59,7 @@ module Icon =
         | Icon.Struck -> "M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 Z M12,11 A1,1 0 1 1 11.99,11 Z"
         | Icon.Stacked -> "M4,6 H20 M4,12 H20 M4,18 H20"
         | Icon.Apart -> "M3.5,8 H8.5 V16 H3.5 Z M12,4 H20.5 M12,12 H20.5 M12,20 H20.5"
+        | Icon.Pin -> "M8,3.5 H16 M9.5,3.5 V10 L6.5,14 H17.5 L14.5,10 V3.5 M12,14 V21"
         | Icon.Above -> "M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 Z M12,3.5 V20.5 M3.5,12 H20.5"
         | Icon.Behind -> "M3.5,16 A8.5,10 0 0 1 20.5,16 M3.5,16 A8.5,3.5 0 0 0 20.5,16 A8.5,3.5 0 0 0 3.5,16"
 

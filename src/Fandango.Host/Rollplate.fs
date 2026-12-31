@@ -61,9 +61,9 @@ module Rollplate =
 
     let private gutter = 26.0
 
-    let private small = 21.0
+    let private small = 26.0
 
-    let private card = 96.0
+    let private card = 120.0
 
     let private head = 70.0
 
@@ -82,10 +82,10 @@ module Rollplate =
     let private laid page roll =
         let page = Rect(size = page)
         let count = Roll.channels roll
-        let wide = 2.0 * side + gutter + 100.0 * float count |> max 500.0 |> min (page.Width - 20.0)
+        let wide = 2.0 * side + gutter + 100.0 * float count |> max 640.0 |> min (page.Width - 20.0)
         let room = wide - 2.0 * side - gutter
         let shown = int (room / 78.0) |> max 1 |> min count
-        let rows = page.Height - 20.0 - head - strip - 28.0 |> max (card + 2.0 * small) |> min 326.0
+        let rows = page.Height - 20.0 - head - strip - 28.0 |> max (card + 2.0 * small) |> min 380.0
 
         { Whole = Size(wide, head + rows + 12.0 + strip + 16.0)
           Shown = shown
@@ -188,11 +188,11 @@ module Rollplate =
                 let along = on.X - rows.X - gutter - layout.Wide * float (channel - leftmost page roll)
 
                 match on.Y - top, along > layout.Wide - 38.0, Roll.blank (roll |> Roll.word row channel Slot.Pitch) with
-                | down, true, false when down < 38.0 -> Some(Does(Poke.Remove channel))
-                | down, true, true when down < 38.0 && roll |> Roll.back channel -> Some(Does(Poke.Bring channel))
-                | down, _, _ when down < 38.0 -> Some(Does(Poke.Go(row, channel, Slot.Pitch)))
-                | down, _, _ when down < 59.0 -> Some(Does(Poke.Go(row, channel, Slot.Voice)))
-                | down, _, _ when down < 75.0 -> Some(Does(Poke.Go(row, channel, Slot.Volume)))
+                | down, true, false when down < 43.5 -> Some(Does(Poke.Remove channel))
+                | down, true, true when down < 43.5 && roll |> Roll.back channel -> Some(Does(Poke.Bring channel))
+                | down, _, _ when down < 43.5 -> Some(Does(Poke.Go(row, channel, Slot.Pitch)))
+                | down, _, _ when down < 69.5 -> Some(Does(Poke.Go(row, channel, Slot.Voice)))
+                | down, _, _ when down < 93.5 -> Some(Does(Poke.Go(row, channel, Slot.Volume)))
                 | _, _, _ -> Some(Does(Poke.Go(row, channel, Slot.Effect)))
             | true, false, _ when row >= 0 && row < Roll.rows roll ->
                 match known with
@@ -317,8 +317,8 @@ module Rollplate =
         match sign, Key.numbered sign with
         | _, Some _ ->
             let broad = between 30.0 (room.Width - 12.0) loud
-            drawing.DrawRectangle(brush (strength * between 0.5 0.95 loud) colour, null, Rect(middle.X - broad / 2.0, middle.Y - 8.5, broad, 17.0), 8.5, 8.5)
-            drawing |> middled 11.0 FontWeight.SemiBold (brush strength (Color.Parse plate.Slab.Tone.Panel)) middle (sign |> Roll.plain |> Notation.told plate.Slab.Notation)
+            drawing.DrawRectangle(brush (strength * between 0.5 0.95 loud) colour, null, Rect(middle.X - broad / 2.0, middle.Y - 10.5, broad, 21.0), 10.5, 10.5)
+            drawing |> middled 13.0 FontWeight.SemiBold (brush strength (Color.Parse plate.Slab.Tone.Panel)) middle (sign |> Roll.plain |> Notation.told plate.Slab.Notation)
         | "hit", _ ->
             let round = between 3.0 8.0 loud
             drawing.DrawEllipse(brush (strength * between 0.6 0.95 loud) colour, null, middle, round, round)
@@ -357,7 +357,7 @@ module Rollplate =
         drawing.DrawRectangle(brush (0.06 + 0.3 * felt) colour, null, room, 12.0, 12.0)
 
         let rooms =
-            [ Slot.Pitch, 3.0, 35.0; Slot.Voice, 39.0, 19.0; Slot.Volume, 59.0, 15.0; Slot.Effect, 75.0, 18.0 ]
+            [ Slot.Pitch, 3.0, 40.0; Slot.Voice, 44.0, 25.0; Slot.Volume, 70.0, 23.0; Slot.Effect, 94.0, 23.0 ]
             |> List.map (fun (column, down, tall) -> column, Rect(room.X + 3.0, room.Y + down * room.Height / card, room.Width - 6.0, tall * room.Height / card))
 
         for column, there in rooms do
@@ -405,7 +405,7 @@ module Rollplate =
                     | false -> brush 0.25 ink, brush 0.65 ink
 
                 drawing.DrawRectangle(null, ImmutablePen(line, 1.0), pill, 7.0, 7.0)
-                drawing |> middled 10.5 FontWeight.Medium letters pill.Center name
+                drawing |> middled 12.0 FontWeight.Medium letters pill.Center name
             | Slot.Volume ->
                 let track = Rect(there.X + 9.0, there.Center.Y - 3.0, there.Width - 18.0, 6.0)
                 let share = float (plate.Roll |> Roll.loudness row channel) / float Roll.full

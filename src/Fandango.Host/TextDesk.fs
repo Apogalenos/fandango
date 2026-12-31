@@ -1083,9 +1083,9 @@ module TextDesk =
                       | true -> still (stroke (across index) (1 + body) (Struck colour) ("▲".PadRight(max 1 (each - 1))))
                       | false -> () ]
             | Notes ->
-                let rows = min body (12 * Grid.octaves)
+                let rows = min body (24)
                 let base' = 12 * (grid.Lowest + 1)
-                let lowest = base' + (grid.Pitch - base' - rows / 2 |> max 0 |> min (12 * Grid.octaves - rows))
+                let lowest = base' + (grid.Pitch - base' - rows / 2 |> max 0 |> min (24 - rows))
 
                 [ for row in 0 .. rows - 1 do
                       let number = lowest + row
@@ -1354,6 +1354,118 @@ module TextDesk =
             match column <= 23 && (column, row) <> (11, 6) with
             | true -> Some(Twist.Rim(Math.Atan2(float (column - 11) / 2.0, float (6 - row)) / (2.0 * Math.PI) * float ring.Count))
             | false -> None)
+
+    /// <summary>
+    /// A number on one line: its name, how far along its scale it stands, and what it says.
+    /// </summary>
+    /// <param name="row">The line.</param>
+    /// <param name="lead">How many columns the name has.</param>
+    /// <param name="long">How many the scale has.</param>
+    /// <param name="paint">How the words are painted.</param>
+    /// <param name="colour">The colour of the part.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="fader">The number.</param>
+    /// <returns>The strokes.</returns>
+    let private lined row lead long paint colour name fader =
+        let reach = int (round (Fader.along fader.Stands fader * float (long - 1)))
+
+        [ stroke 0 row paint (cut (lead - 1) name)
+          stroke lead row Quiet (String('─', long))
+          stroke lead row (Struck colour) (String('━', reach) + "●")
+          stroke (lead + long + 1) row paint (cut 16 (Fader.shown fader)) ]
+
+    let private rackWide = 58
+
+    let private rackLong = 26
+
+    let private rackMost = 12
+
+    /// <summary>
+    /// Which numbers of a sound are in sight in its window: a dozen at most, with the held one among them.
+    /// </summary>
+    /// <param name="rack">The numbers.</param>
+    /// <returns>The first, and how many.</returns>
+    let private shelf rack =
+        let { Rack.Held = own; Dials = dials } = rack
+        let first = own / rackMost * rackMost
+        first, min rackMost (List.length dials - first)
+
+    /// <summary>
+    /// What the numbers of a sound show inside their window: a line for each, with its name, how far along its scale it stands, and what it says.
+    /// </summary>
+    /// <param name="colour">The colour of the part.</param>
+    /// <param name="rack">The numbers.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>rack |> TextDesk.racked 5</code></example>
+    let racked colour rack =
+        let { Rack.Held = own; Dials = dials } = rack
+        let first, count = shelf rack
+
+        (stroke (rackWide - 4) 0 Plain " ↶ ")
+        :: match List.length dials > rackMost with
+           | true -> [ stroke 1 0 Quiet $"{first + 1} to {first + count} of {List.length dials}" ]
+           | false -> []
+        @ [ for index in first .. first + count - 1 do
+                let name, fader = dials |> List.item index
+                let row = index - first + 1
+
+                let sign, paint =
+                    match index = own with
+                    | true -> "▸", Strong
+                    | false -> " ", Plain
+
+                yield! fader |> lined row 15 rackLong paint colour $"{sign} {name}" ]
+
+    /// <summary>
+    /// What stands at a character of the window of the numbers of a sound.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <param name="row">The line.</param>
+    /// <param name="rack">The numbers.</param>
+    /// <returns>A number, or the button that puts all of them back, or nothing.</returns>
+    /// <example><code>rack |> TextDesk.dialling 20 1</code></example>
+    let dialling column row rack =
+        let first, count = shelf rack
+
+        match row with
+        | 0 when column >= rackWide - 4 -> Some Turn.Resets
+        | row when row >= 1 && row <= count -> Some(Turn.Dial(first + row - 1))
+        | _ -> None
+
+    /// <summary>
+    /// How far along its scale a number is drawn by a finger at a column of the window.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <returns>From nought to one, or nothing beside the scale.</returns>
+    /// <example><code>28 |> TextDesk.drawnTo</code></example>
+    let drawnTo column =
+        match column >= 14 && column <= 15 + rackLong with
+        | true -> Some(float (column - 15) / float (rackLong - 1) |> max 0.0 |> min 1.0)
+        | false -> None
+
+    let private keptLead = 26
+
+    let private keptLong = 30
+
+    /// <summary>
+    /// The sliders that are kept on show, one on each line under the script.
+    /// </summary>
+    /// <param name="colour">Tells the colour of a part, by its name.</param>
+    /// <param name="faders">The numbers, each with its name.</param>
+    /// <returns>The strokes.</returns>
+    /// <example><code>[ "bass · volume", fader ] |> TextDesk.stood (fun _ -> 5)</code></example>
+    let stood colour faders =
+        faders
+        |> List.indexed
+        |> List.collect (fun (row, (name, fader)) -> fader |> lined row keptLead keptLong Plain (colour fader.Part) (" " + name))
+
+    /// <summary>
+    /// How far along its scale a kept slider is drawn by a finger at a column.
+    /// </summary>
+    /// <param name="column">The column.</param>
+    /// <returns>From nought to one, and further past the ends.</returns>
+    /// <example><code>30 |> TextDesk.stoodAt</code></example>
+    let stoodAt column = float (column - keptLead) / float (keptLong - 1)
 
     /// <summary>
     /// The bar that a number of groove shapes, on two lines: the beats, and the hits where they fall. A sure hit is a full block, one left to chance a paler one, and a soft one is low.
@@ -2008,7 +2120,44 @@ module TextDesk =
         let finished = ref false
         let changed () = kept.Value.Paper |> Paper.changed (text ())
 
+        let pinned = ref []
+
+        let named fader = fader |> Rack.named (text ())
+
+        let hold () =
+            match Paper.known kept.Value.Paper with
+            | "" -> ()
+            | song -> memory.Hold song !pinned
+
+        let pin () =
+            keepFader ()
+
+            !grip
+            |> Option.bind Hand.numbered
+            |> Option.bind named
+            |> Option.iter (fun name ->
+                pinned :=
+                    match List.contains name !pinned with
+                    | true -> !pinned |> List.except [ name ]
+                    | false -> !pinned @ [ name ]
+
+                hold ())
+
+            shift.Value <- shift.Value + 1
+
+        let known' = ref (("", []), [])
+
+        let standing () =
+            let asked = text (), !pinned
+
+            match fst !known' = asked with
+            | true -> ()
+            | false -> known' := asked, !pinned |> List.choose (fun name -> name |> Rack.sought (text ()) |> Option.map (fun fader -> name, fader))
+
+            snd !known'
+
         let put next =
+            pinned := memory.Kept(Paper.known next)
             let body = next.Kept.Body
             stop ()
             dropFader ()
@@ -2072,6 +2221,7 @@ module TextDesk =
             | Ok() ->
                 let paper = Paper.filed path score
                 kept.Value <- { kept.Value with Paper = paper }
+                hold ()
                 become (fun studio -> { studio with Song = paper.Called; Said = $"Saved in {path}" })
                 next ()
 
@@ -2236,6 +2386,9 @@ module TextDesk =
 
             match change, kept.Value.Example with
             | Same, _ -> ()
+            | Wrote 'k', _ when !keyed && !grip |> Option.exists (Hand.numbered >> Option.isSome) ->
+                write before.Text before.Caret
+                pin ()
             | written, _ when (marked written).IsSome ->
                 write before.Text before.Caret
                 marked written |> Option.iter move
@@ -2358,6 +2511,20 @@ module TextDesk =
                     move Hand.putBack
                 | None, true, _ -> turning := None
                 | _, false, _ -> ()
+            | Some(Dialled rack) ->
+                keyed := true
+
+                let drawn =
+                    match drawnTo column with
+                    | Some place -> Rack.moved (Fader.pulled step place)
+                    | None -> id
+
+                match rack |> dialling column row, fresh with
+                | Some(Turn.Dial index), true -> move (Hand.dialling (Rack.holding index >> drawn))
+                | Some Turn.Resets, true -> move Hand.putBack
+                | Some(Turn.Leaf _), true
+                | None, true -> holding := false
+                | _, false -> move (Hand.dialling drawn)
             | Some(Laid suite) ->
                 keyed := true
 
@@ -2454,6 +2621,7 @@ module TextDesk =
                         | Shaped curve -> curve |> curved colour
                         | Ringed ring -> ring |> ringed colour
                         | Laid suite -> suite |> suited
+                        | Dialled rack -> rack |> racked colour
                         | Row roll ->
                             let lane channel name =
                                 let index = studio.Parts |> List.tryFindIndex ((=) name) |> Option.defaultValue channel
@@ -2510,6 +2678,11 @@ module TextDesk =
                     | Row _, _ -> held |> Hand.leapt false turned
                     | (Volume _ | Amount _), _ -> held |> Hand.nudged false 0 turned
                     | Place _, _ -> held |> Hand.leapt false turned
+                    | Dialled rack, _ ->
+                        match rack |> dialling event.LocalX event.LocalY with
+                        | Some(Turn.Dial index) -> held |> Hand.dialling (Rack.holding index) |> Hand.nudged true (5 * turned) 0
+                        | Some(Turn.Leaf _ | Turn.Resets)
+                        | None -> held
                     | (Shaped _ | Ringed _ | Laid _), _ -> held |> Hand.nudged false 0 turned
                     | Stepped grid, _ when grid.Sort = Notes -> held |> Hand.dabbing (Grid.dabbed (Dab.Octave turned))
                     | Stepped _, _ -> held |> Hand.nudged false 0 turned
@@ -2537,6 +2710,7 @@ module TextDesk =
                     | Note key when key |> Key.takes Accent -> keyboardWide, 8, "←→ note  ↑↓ octave  ! ~ .  F3 text"
                     | Note _ -> keyboardWide, 7, "←→↑↓ note  . off  Del ×  F3 row"
                     | Laid suite -> suiteWide, 3 + (suite |> suited |> List.map _.Down |> List.max) |> max 10, "←→ goes  PgUp PgDn moves  ↑↓ changes  Space twice  Del"
+                    | Dialled rack -> rackWide, min rackMost (List.length rack.Dials) + 3, "←→ moves  ↑↓ goes  Enter keeps  Esc undoes"
                     | Ringed _ -> ringWide, ringHigh + 2, "←→ turns  ↑↓ hits  PgUp PgDn steps  Esc"
                     | Shaped _ -> curveWide, curveHigh + 4, "←→↑↓ moves  Tab next point  Esc undoes"
                     | Stepped grid ->
@@ -2559,6 +2733,25 @@ module TextDesk =
                     dialog.TopRightText <- cross
 
                 dialog.BottomLeftText <- TextBlock help
+
+                match found |> Hand.numbered |> Option.bind named with
+                | None -> ()
+                | Some _ ->
+                    let tack =
+                        TextBlock(fun () ->
+                            shift.Value |> ignore
+
+                            match !grip |> Option.bind Hand.numbered |> Option.bind named |> Option.exists (fun name -> List.contains name !pinned) with
+                            | true -> " ◆ k "
+                            | false -> " ◇ k ")
+
+                    tack.PointerPressedRouted.AddHandler(fun _ event -> event.Handled <- true)
+
+                    tack.PointerReleasedRouted.AddHandler(fun _ event ->
+                        event.Handled <- true
+                        arrived.Enqueue pin)
+
+                    dialog.BottomRightText <- tack
                 dialog.IsModal <- false
                 dialog.IsResizable <- false
                 dialog.Width <- Nullable(wide + 2)
@@ -2702,29 +2895,103 @@ module TextDesk =
         top.MinHeight <- 1
         top.MaxHeight <- 1
 
+        let rows () =
+            standing () |> List.truncate (max 1 (under.Bounds.Height / 3))
+
         let bottom =
             surface (fun wide _ ->
                 let from = (wide - String.length powered) / 2
+                shift.Value |> ignore
 
                 let said = (board ()).Said
+                let held = !grip |> Option.bind Hand.numbered
+
+                let faders =
+                    rows ()
+                    |> List.map (fun (name, fader) ->
+                        let { Fader.From = from } = fader
+                        name, held |> Option.filter (fun { Fader.From = there } -> there = from) |> Option.defaultValue fader)
+
+                let down = List.length faders
+
+                let colour part =
+                    let lane = kept.Value.Studio.Parts |> List.tryFindIndex ((=) part) |> Option.defaultValue 0
+                    colours[lane % List.length colours]
 
                 let credit =
                     match String.length said < from - 1 with
-                    | true -> [ stroke from 0 Quiet powered ]
+                    | true -> [ stroke from down Quiet powered ]
                     | false -> []
 
-                credit
+                (faders |> stood colour)
+                @ credit
                 @ [ stroke
                         1
-                        0
+                        down
                         (match kept.Value.Studio.Refused with
                          | Some _ -> Inked 1
                          | None -> Plain)
                         (cut (wide - 2) said)
-                    stroke 1 1 Quiet (cut (wide - 2) keys) ])
+                    stroke 1 (down + 1) Quiet (cut (wide - 2) keys) ])
 
-        bottom.MinHeight <- 2
-        bottom.MaxHeight <- 2
+        let tall () =
+            let high = 2 + List.length (rows ())
+
+            match bottom.MinHeight = high with
+            | true -> ()
+            | false ->
+                bottom.MinHeight <- high
+                bottom.MaxHeight <- high
+
+        let sliding = ref false
+
+        let slide modifiers column =
+            let step =
+                match modifiers &&& TerminalModifiers.Shift with
+                | TerminalModifiers.Shift -> Fader.fine
+                | _ -> Fader.coarse
+
+            move (Hand.fading (Fader.pulled step (stoodAt column)))
+
+        bottom.PointerPressedRouted.AddHandler(fun _ event ->
+            match rows () |> List.tryItem event.LocalY with
+            | None -> ()
+            | Some(name, _) ->
+                event.Handled <- true
+                shutFader ()
+
+                name
+                |> Rack.sought (text ())
+                |> Option.iter (fun fader ->
+                    grip := Some(Hand.taking fader)
+                    sliding := true
+                    ask ()
+                    slide event.Modifiers event.LocalX))
+
+        bottom.PointerMovedRouted.AddHandler(fun _ event ->
+            match !sliding with
+            | true -> slide event.Modifiers event.LocalX
+            | false -> ())
+
+        bottom.PointerReleasedRouted.AddHandler(fun _ event ->
+            match !sliding with
+            | true ->
+                event.Handled <- true
+                sliding := false
+                shutFader ()
+                shift.Value <- shift.Value + 1
+            | false -> ())
+
+        bottom.PointerWheelRouted.AddHandler(fun _ event ->
+            match rows () |> List.tryItem event.LocalY |> Option.bind (fun (name, _) -> name |> Rack.sought (text ())) with
+            | None -> ()
+            | Some fader ->
+                event.Handled <- true
+                shutFader ()
+                grip := Some(Hand.taking fader)
+                move (Hand.fading (Fader.stepped Fader.fine (5 * sign event.WheelDelta)))
+                shutFader ())
+
         let middle = HSplitter(script, surface (fun wide high -> board () |> page wide high), Ratio = 0.53)
         middle.HorizontalAlignment <- Align.Stretch
         middle.VerticalAlignment <- Align.Stretch
@@ -2758,6 +3025,7 @@ module TextDesk =
           Follow =
             fun () ->
                 follow ()
+                tall ()
                 hear ()
                 look ()
                 over.IsVisible <- kept.Value.Menu.IsSome

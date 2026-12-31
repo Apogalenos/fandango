@@ -46,7 +46,7 @@ let ``a memory that cannot be reached counts as empty`` () =
 /// </summary>
 [<Fact>]
 let ``only what the person wrote is learnt`` () =
-    let pupil = Pupil.taughtBy { Recall = (fun () -> Habits.none); Keep = ignore; Reads = (fun () -> Notation.English); Choose = ignore }
+    let pupil = Pupil.taughtBy (Memory.inFile "")
     let song = "let hat = Synth.saw Port.pitch\nlet hats = \"x . x .\" |> Hits.on hat"
     let pupil, fresh = pupil |> Pupil.opened song |> Pupil.played song
     Assert.Equal<Habits>(Habits.none, fresh)
@@ -65,3 +65,33 @@ let ``the notation is kept between two sessions`` () =
         (Memory.inFile path).Choose Notation.Solfège
         Assert.Equal(Notation.Solfège, (Memory.inFile path).Reads())
         Assert.Equal<Habits>(Habits.none, (Memory.inFile path).Recall()))
+
+/// <summary>
+/// The sliders of each song are kept by themselves in a file of JSON, and a song that has none is not in it.
+/// </summary>
+[<Fact>]
+let ``the sliders on show are kept between two sessions`` () =
+    withFile (fun path ->
+        let file = Path.Combine(string (Path.GetDirectoryName path), "sliders.json")
+        Assert.Equal<string list>([], (Memory.inFile path).Kept "Copper Orchard")
+        (Memory.inFile path).Hold "Copper Orchard" [ "bass · volume"; "lead · cutoff" ]
+        (Memory.inFile path).Hold "/songs/a \"b\".fandango" [ "é · level 2" ]
+        Assert.Equal<string list>([ "bass · volume"; "lead · cutoff" ], (Memory.inFile path).Kept "Copper Orchard")
+        Assert.Equal<string list>([ "é · level 2" ], (Memory.inFile path).Kept "/songs/a \"b\".fandango")
+        use json = System.Text.Json.JsonDocument.Parse(File.ReadAllText file)
+        Assert.Equal(2, json.RootElement.EnumerateObject() |> Seq.length)
+        (Memory.inFile path).Hold "Copper Orchard" []
+        Assert.DoesNotContain("Copper", File.ReadAllText file))
+
+/// <summary>
+/// A file of sliders that is damaged holds as much as can be read of it, and nothing is thrown.
+/// </summary>
+[<Fact>]
+let ``damaged sliders count as none`` () =
+    withFile (fun path ->
+        let file = Path.Combine(string (Path.GetDirectoryName path), "sliders.json")
+        Directory.CreateDirectory(string (Path.GetDirectoryName path)) |> ignore
+
+        for text, kept in [ "", []; "{ \"a\": [", []; "[1]", []; "{ \"a\": 1 }", []; "{ \"a\": [1, \"b\"] }", [ "b" ] ] do
+            File.WriteAllText(file, text)
+            Assert.Equal<string list>(kept, (Memory.inFile path).Kept "a"))

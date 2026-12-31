@@ -45,6 +45,11 @@ src/Fandango.Host/Domeplate.fs Center
 src/Fandango.Host/Ringplate.fs Center
 src/Fandango.Host/Ringplate.fs Color
 src/Fandango.Host/Ringplate.fs Colors
+src/Fandango.Host/Rackplate.fs Center
+src/Fandango.Host/Rackplate.fs Color
+src/Fandango.Host/Rackplate.fs Colors
+src/Fandango.Host/Slider.fs Color
+src/Fandango.Host/Slider.fs Colors
 src/Fandango.Host/Suiteplate.fs Center
 src/Fandango.Host/Suiteplate.fs Color
 src/Fandango.Host/Rollplate.fs Color

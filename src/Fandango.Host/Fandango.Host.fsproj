@@ -87,7 +87,9 @@
     <Compile Include="Curveplate.fs" />
     <Compile Include="Ringplate.fs" />
     <Compile Include="Suiteplate.fs" />
+    <Compile Include="Rackplate.fs" />
     <Compile Include="Lever.fs" />
+    <Compile Include="Slider.fs" />
     <Compile Include="Engraving.fs" />
     <Compile Include="Desktop.fs" />
     <Compile Include="TextDesk.fs" />

@@ -81,6 +81,8 @@ module Fader =
 
     let private measures = Regex(@"(?<![\w.])(?<number>-?\d+(\.\d+)?)<(?<unit>Hz|s|ms|pct|semi|cent|degree|metre|bar|beat|step|hit|row|row/beat|bpm)>")
 
+    let private plain = Regex(@"\b(?:Q|level|Sustain\s*=)\s+(?<number>\d+\.\d+)(?![\w.<])")
+
     let private verb = Regex(@"(?<verb>\w+)\s*(=\s*)?$")
 
     let private scale = [ least, 0.0; -30.0, 0.2; -10.0, 0.52; 0.0, 0.74; most, 1.0 ]
@@ -155,6 +157,8 @@ module Fader =
         | "bpm", _ -> evenly 40.0 240.0 1.0 [ 40.0; 80.0; 120.0; 160.0; 200.0; 240.0 ]
         | "beat", _ when not whole -> among [ 0.125; 0.25; 0.5; 0.75; 1.0; 1.5; 2.0; 3.0; 4.0; 6.0; 8.0; 16.0 ]
         | ("beat" | "step" | "hit"), _ -> among [ 1.0; 2.0; 3.0; 4.0; 5.0; 6.0; 7.0; 8.0; 9.0; 12.0; 16.0; 32.0 ]
+        | "", "Q" -> { Unit = unit; Law = Ratio(0.3, 40.0); Grain = 0.01; Marks = [ 0.3; 1.0; 3.0; 10.0; 40.0 ]; Whole = whole }
+        | "", _ -> evenly 0.0 1.0 0.01 [ 0.0; 0.25; 0.5; 0.75; 1.0 ]
         | "row/beat", _ -> among [ 1.0; 2.0; 3.0; 4.0; 6.0; 8.0; 12.0; 16.0 ]
         | _, _ -> among [ 1.0; 2.0; 3.0; 4.0; 6.0; 8.0; 12.0; 16.0; 24.0; 32.0; 48.0; 64.0 ]
 
@@ -332,6 +336,7 @@ module Fader =
         | "cent", _ -> $"{number} cents"
         | "row/beat", _ -> counted "row" + " a beat"
         | ("bar" | "beat" | "step" | "hit" | "row" as unit), _ -> counted unit
+        | "", _ -> number
         | unit, _ -> $"{number} {unit}"
 
     /// <summary>
@@ -440,22 +445,26 @@ module Fader =
     /// <returns>The fader, with the range of its unit and of what it is given to. Nothing where no such number is written, or one beyond its range.</returns>
     /// <example><code>25 |> Fader.measured "let bass = sound |> Part.swing 58&lt;pct&gt;"</code></example>
     let measured text character =
-        measures.Matches(string text)
+        let text = string text
+
+        [ measures; plain ]
+        |> Seq.collect (fun rule -> rule.Matches text)
         |> Seq.tryFind (fun found -> found.Index <= character && character <= found.Index + found.Length)
         |> Option.bind (fun found ->
+            let place = found.Groups["number"].Index
             let number = found.Groups["number"].Value
-            let before = (string text).Substring(0, found.Index)
+            let before = text.Substring(0, place)
             let title, part = titled before
             let given = (verb.Match before).Groups["verb"].Value
             let gauge = gauged found.Groups["unit"].Value given (not (number.Contains '.')) (float number)
             let least, most = ends gauge
 
-            match float number >= least && float number <= most, summed before || asleep text found.Index with
+            match float number >= least && float number <= most, summed before || asleep text place with
             | true, false ->
                 Some
                     { Gauge = gauge
                       Taps = []
-                      From = found.Index
+                      From = place
                       Written = number
                       First = number
                       Stands = float number
@@ -468,12 +477,22 @@ module Fader =
             | _, _ -> None)
 
     /// <summary>
+    /// The unit of a number as the script says it.
+    /// </summary>
+    /// <param name="fader">The fader.</param>
+    /// <returns>The unit between its brackets, or nothing where it has none.</returns>
+    let private bracketed fader =
+        match fader.Gauge.Unit with
+        | "" -> ""
+        | unit -> $"<{unit}>"
+
+    /// <summary>
     /// How many characters the volume takes in the script, its unit included.
     /// </summary>
     /// <param name="fader">The fader.</param>
     /// <returns>The number.</returns>
     /// <example><code>fader |> Fader.length</code></example>
-    let length fader = String.length fader.Written + String.length fader.Gauge.Unit + 2
+    let length fader = String.length fader.Written + String.length (bracketed fader)
 
     /// <summary>
     /// A fader pulled to a place of its scale.
@@ -565,7 +584,7 @@ module Fader =
         let put = figure fader
         let there = (string text).AsSpan().Slice(min fader.From (String.length text))
 
-        match there.StartsWith($"{fader.Written}<{fader.Gauge.Unit}>".AsSpan(), StringComparison.Ordinal), put = fader.Written with
+        match there.StartsWith($"{fader.Written}{bracketed fader}".AsSpan(), StringComparison.Ordinal), put = fader.Written with
         | true, false ->
             Some(
                 { Start = fader.From
@@ -586,3 +605,52 @@ module Fader =
     /// <example><code>fader |> Fader.asking -1.3203125 "let bass = sound |> Part.volume -7.0&lt;dB&gt;"</code></example>
     let asking decibels text fader =
         (string text).Remove(fader.From, String.length fader.Written).Insert(fader.From, string (decibels + 0.0))
+
+    /// <summary>
+    /// Every number that has a fader between two characters of a script, volumes and all others.
+    /// </summary>
+    /// <param name="text">The script.</param>
+    /// <param name="from">The first character, from nought.</param>
+    /// <param name="until">The character after the last.</param>
+    /// <returns>The faders, in the order of the script. What cannot be moved is left out.</returns>
+    /// <example><code>Fader.among "let bass = sound |> Part.swing 58&lt;pct&gt; |> Part.volume -7.0&lt;dB&gt;" 0 66</code></example>
+    let among text from until =
+        let text = string text
+
+        [ volumes; measures; plain ]
+        |> List.collect (fun rule -> [ for found in rule.Matches(text.Substring(0, until), from) -> found.Groups["number"].Index ])
+        |> List.sort
+        |> List.choose (fun place -> place |> at text |> Option.orElseWith (fun () -> place |> measured text))
+
+    /// <summary>
+    /// A stretch of a script with several of its numbers written anew, all in one, so that it is one step to undo.
+    /// </summary>
+    /// <param name="text">The script.</param>
+    /// <param name="from">The character the stretch starts at.</param>
+    /// <param name="long">How many characters it takes.</param>
+    /// <param name="faders">Its numbers, in the order of the script.</param>
+    /// <returns>The replacement, and the numbers once it is made. Nothing, when the script says so already, or says something else there now.</returns>
+    /// <example><code>faders |> Fader.rewritten text 0 66</code></example>
+    let rewritten text from long faders =
+        let text = string text
+
+        let there =
+            from + long <= text.Length
+            && faders |> List.forall (fun fader -> text.AsSpan().Slice(min fader.From text.Length).StartsWith(fader.Written.AsSpan(), StringComparison.Ordinal))
+
+        match there with
+        | false -> None
+        | true ->
+            let before = text.Substring(from, long)
+
+            let written, numbers, _ =
+                ((before, [], 0), faders)
+                ||> List.fold (fun (words, numbers, further) fader ->
+                    let put = figure fader
+                    let at = fader.From - from + further
+                    let words = words.Remove(at, String.length fader.Written).Insert(at, put)
+                    words, { fader with From = fader.From + further; Written = put } :: numbers, further + String.length put - String.length fader.Written)
+
+            match written = before with
+            | true -> None
+            | false -> Some({ Start = from; Gone = long; Put = written }, List.rev numbers)

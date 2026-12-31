@@ -17,6 +17,7 @@ type Hand =
     | Shaped of Curve
     | Ringed of Ring
     | Laid of Suite
+    | Dialled of Rack
 
 module Hand =
 
@@ -25,7 +26,7 @@ module Hand =
     /// </summary>
     /// <param name="text">The script.</param>
     /// <param name="character">The character, from nought.</param>
-    /// <returns>The volume, the place, the note, the row of a tracker page, the steps of a text or the number, or nothing.</returns>
+    /// <returns>The volume, the place, the note, the row of a tracker page, the steps of a text, the number, or all the numbers of the sound whose name stands there, or nothing.</returns>
     /// <example><code>12 |> Hand.at "let bass = \"a1 . c2 e2\""</code></example>
     let at text character =
         character
@@ -40,6 +41,7 @@ module Hand =
         |> Option.orElseWith (fun () -> character |> Suite.at text |> Option.filter (fun suite -> suite.Of = Blocks.Bars) |> Option.map Laid)
         |> Option.orElseWith (fun () -> character |> Fader.measured text |> Option.map Amount)
         |> Option.orElseWith (fun () -> character |> Suite.at text |> Option.map Laid)
+        |> Option.orElseWith (fun () -> character |> Rack.at text |> Option.map Dialled)
 
     /// <summary>
     /// The whole row that a note of a tracker page stands in, or all the steps of the text of any other note.
@@ -51,6 +53,7 @@ module Hand =
     let widened text hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Note({ Stave = InCell _ } as key) -> key.From |> Roll.at text |> Option.map Row |> Option.defaultValue hand
@@ -71,6 +74,7 @@ module Hand =
         match hand with
         | Shaped curve -> curve.From, curve.Long
         | Ringed ring -> ring.From, String.length ring.Written
+        | Dialled rack -> rack.From, String.length rack.Part
         | Laid suite -> suite.From, String.length suite.Written
         | Volume grip -> grip.Subject.From, Fader.length grip.Subject
         | Place grip -> grip.Subject.From, Perch.length grip.Subject
@@ -89,6 +93,7 @@ module Hand =
         match hand with
         | Shaped curve -> curve.Title
         | Ringed ring -> ring.Title
+        | Dialled rack -> rack.Part + " · all its numbers"
         | Laid suite -> suite.Title
         | Volume grip -> grip.Subject.Title
         | Place grip -> grip.Subject.Title
@@ -107,6 +112,7 @@ module Hand =
         match hand with
         | Shaped curve -> curve.Part
         | Ringed ring -> ring.Part
+        | Dialled rack -> rack.Part
         | Laid suite -> suite.Part
         | Volume grip -> grip.Subject.Part
         | Place grip -> grip.Subject.Part
@@ -125,6 +131,7 @@ module Hand =
         match hand with
         | Shaped curve -> Curve.shown curve
         | Ringed ring -> Ring.shown ring
+        | Dialled rack -> Rack.shown rack
         | Laid suite -> Suite.shown suite
         | Volume grip -> Fader.shown grip.Subject
         | Place grip -> Perch.shown grip.Subject
@@ -148,6 +155,7 @@ module Hand =
         | Row _ -> ""
         | Stepped grid -> Grid.told grid
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _
         | Amount _ ->
@@ -164,6 +172,7 @@ module Hand =
     let prompt hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> true
         | Volume _
@@ -182,6 +191,7 @@ module Hand =
     let spelt hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Note _
@@ -200,6 +210,7 @@ module Hand =
     let timed hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Amount fader -> fader.Gauge.Unit = "bpm"
@@ -218,6 +229,7 @@ module Hand =
     let placed hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Place _ -> true
@@ -236,6 +248,7 @@ module Hand =
     let rowed hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Row _ -> true
@@ -244,6 +257,55 @@ module Hand =
         | Note _
         | Amount _
         | Stepped _ -> false
+
+    /// <summary>
+    /// The number that is held.
+    /// </summary>
+    /// <param name="hand">What is open.</param>
+    /// <returns>Its fader, or nothing when something else than a number is open.</returns>
+    /// <example><code>hand |> Hand.numbered</code></example>
+    let numbered hand =
+        match hand with
+        | Volume grip -> Some grip.Subject
+        | Amount fader -> Some fader
+        | Dialled rack -> Some(snd (Rack.held rack))
+        | Ringed _
+        | Laid _
+        | Shaped _
+        | Place _
+        | Note _
+        | Row _
+        | Stepped _ -> None
+
+    /// <summary>
+    /// Whether the held number shares its slab with others.
+    /// </summary>
+    /// <param name="hand">What is open.</param>
+    /// <returns>True for all the numbers of a sound.</returns>
+    /// <example><code>hand |> Hand.sharing</code></example>
+    let sharing hand =
+        match hand with
+        | Dialled _ -> true
+        | Volume _
+        | Amount _
+        | Ringed _
+        | Laid _
+        | Shaped _
+        | Place _
+        | Note _
+        | Row _
+        | Stepped _ -> false
+
+    /// <summary>
+    /// A number taken into the hand by itself.
+    /// </summary>
+    /// <param name="fader">Its fader.</param>
+    /// <returns>The volume, which is heard as it moves, or any other number.</returns>
+    /// <example><code>fader |> Hand.taking</code></example>
+    let taking fader =
+        match fader.Gauge.Unit with
+        | "dB" -> Volume(Grip.on fader)
+        | _ -> Amount fader
 
     /// <summary>
     /// A volume that has moved. Anything else stays as it is.
@@ -255,6 +317,7 @@ module Hand =
     let fading change hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Volume grip -> Volume { grip with Subject = change grip.Subject }
@@ -274,6 +337,7 @@ module Hand =
     let placing change hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Place grip -> Place { grip with Subject = change grip.Subject }
@@ -293,6 +357,7 @@ module Hand =
     let rolling change hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Row roll -> Row(change roll)
@@ -311,6 +376,7 @@ module Hand =
     let travelling hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Place grip -> grip.Subject.Route.IsSome
@@ -331,6 +397,7 @@ module Hand =
     let hopping number text hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Place grip -> grip.Subject |> Perch.hopped number text |> Grip.on |> Place
@@ -350,6 +417,7 @@ module Hand =
     let dabbing change hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Stepped grid -> Stepped(change grid)
@@ -369,6 +437,7 @@ module Hand =
     let shaping change hand =
         match hand with
         | Shaped curve -> Shaped(change curve)
+        | Dialled _
         | Ringed _
         | Laid _
         | Volume _
@@ -388,6 +457,7 @@ module Hand =
     let spinning change hand =
         match hand with
         | Ringed ring -> Ringed(change ring)
+        | Dialled _
         | Laid _
         | Volume _
         | Place _
@@ -396,6 +466,26 @@ module Hand =
         | Amount _
         | Stepped _
         | Shaped _ -> hand
+
+    /// <summary>
+    /// The numbers of a sound that are changed. Anything else stays as it is.
+    /// </summary>
+    /// <param name="change">What becomes of the numbers.</param>
+    /// <param name="hand">What is open.</param>
+    /// <returns>What is open then.</returns>
+    /// <example><code>hand |> Hand.dialling (Rack.holding 1)</code></example>
+    let dialling change hand =
+        match hand with
+        | Dialled rack -> Dialled(change rack)
+        | Laid _
+        | Volume _
+        | Place _
+        | Note _
+        | Row _
+        | Amount _
+        | Stepped _
+        | Shaped _
+        | Ringed _ -> hand
 
     /// <summary>
     /// The blocks of a list that are changed. Anything else stays as it is.
@@ -414,6 +504,7 @@ module Hand =
         | Amount _
         | Stepped _
         | Shaped _
+        | Dialled _
         | Ringed _ -> hand
 
     /// <summary>
@@ -432,6 +523,7 @@ module Hand =
         | Row _
         | Amount _
         | Shaped _
+        | Dialled _
         | Ringed _ -> false
 
     /// <summary>
@@ -459,28 +551,33 @@ module Hand =
         | Row _
         | Stepped _
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> None
 
     /// <summary>
-    /// Another point of what is open, taken into the hand: the other side of a room, or the next point of a curve.
+    /// Another point of what is open, taken into the hand: the other side of a room, the next point of a curve, or the next number of a sound.
     /// </summary>
     /// <param name="hand">What is open.</param>
     /// <returns>What is open then.</returns>
     /// <example><code>hand |> Hand.turning</code></example>
     let turning hand =
-        hand |> placing Perch.turned |> shaping (fun curve -> Curve.holding (curve.Held + 1) curve)
+        hand
+        |> placing Perch.turned
+        |> shaping (fun curve -> Curve.holding (curve.Held + 1) curve)
+        |> dialling (fun rack -> Rack.holding (rack.Held + 1) rack)
 
     /// <summary>
     /// Whether the Tab key means something in it.
     /// </summary>
     /// <param name="hand">What is open.</param>
-    /// <returns>True for a room and for a curve.</returns>
+    /// <returns>True for a room, for a curve and for the numbers of a sound.</returns>
     /// <example><code>hand |> Hand.turns</code></example>
     let turns hand =
         match hand with
         | Place _
-        | Shaped _ -> true
+        | Shaped _
+        | Dialled _ -> true
         | Ringed _
         | Laid _
         | Volume _
@@ -498,6 +595,7 @@ module Hand =
     let whole hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Row _
@@ -517,6 +615,7 @@ module Hand =
     let touching touch hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _ -> hand
         | Laid _ when touch = Clear -> hand |> suiting (Suite.shoved Shove.Away)
         | Laid _ -> hand
@@ -548,6 +647,7 @@ module Hand =
     let clearing hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _ -> false
         | Laid _
         | Row _
@@ -567,6 +667,7 @@ module Hand =
     let joined found hand =
         match found, hand with
         | Ringed there, Ringed ring when there.From = ring.From -> Some hand
+        | Dialled there, Dialled rack when there.From = rack.From -> Some hand
         | Laid there, Laid suite when there.From = suite.From -> Some(hand |> suiting (Suite.shoved (Shove.Hold there.Held)))
         | Shaped there, Shaped curve when there.From = curve.From -> Some(Shaped { curve with Held = there.Held })
         | Row there, Row roll when there.From = roll.From -> Some(hand |> rolling (Roll.poked (Poke.Go(there.Row, there.Channel, there.Column))))
@@ -584,6 +685,7 @@ module Hand =
     let tapping number hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> hand
         | Volume _
@@ -594,7 +696,7 @@ module Hand =
         | Note key -> key |> Key.tapped number |> Note
 
     /// <summary>
-    /// What an arrow key does: a volume goes up and down by its step, a note goes to the next key across and to the next octave up and down, a place goes over the floor to the sides, to the front and to the back, and a tracker page goes from column to column and from row to row.
+    /// What an arrow key does: a volume goes up and down by its step, a note goes to the next key across and to the next octave up and down, a place goes over the floor to the sides, to the front and to the back, a tracker page goes from column to column and from row to row, and of the numbers of a sound the held one is moved across and another is taken up and down.
     /// </summary>
     /// <param name="finely">Whether a volume or a place goes by its fine step.</param>
     /// <param name="across">How many steps to the right, or to the left when it is below nought.</param>
@@ -610,6 +712,7 @@ module Hand =
 
         match hand with
         | Shaped _ -> hand |> shaping (Curve.stepped step across up)
+        | Dialled _ -> hand |> dialling (Rack.moved (Fader.stepped step across)) |> dialling (fun rack -> rack |> Rack.holding (rack.Held - up))
         | Ringed _ -> hand |> spinning (Ring.spun (Spin.Turn across) >> Ring.spun (Spin.Hits up))
         | Laid suite when finely -> hand |> suiting (Suite.shoved (Shove.To(suite.Held + across)))
         | Laid suite -> hand |> suiting (Suite.shoved (Shove.Hold(suite.Held + across)) >> Suite.shoved (Shove.Turn up))
@@ -631,6 +734,7 @@ module Hand =
     let leapt finely up hand =
         match hand, up with
         | Shaped _, _ -> hand |> shaping (Curve.stepped Fader.coarse 0 (6 * up))
+        | Dialled _, _ -> hand |> dialling (Rack.moved (Fader.stepped Fader.coarse (6 * up)))
         | Ringed _, _ -> hand |> spinning (Ring.spun (Spin.Steps up))
         | Laid suite, _ -> hand |> suiting (Suite.shoved (Shove.To(suite.Held - up)))
         | Volume _, _
@@ -651,6 +755,7 @@ module Hand =
     let putBack hand =
         match hand with
         | Shaped _ -> hand |> shaping Curve.putBack
+        | Dialled _ -> hand |> dialling Rack.putBack
         | Ringed _ -> hand |> spinning Ring.putBack
         | Laid _ -> hand |> suiting Suite.putBack
         | Volume _
@@ -671,6 +776,7 @@ module Hand =
         match hand with
         | Shaped curve -> curve |> Curve.kept text |> Option.map (fun (put, curve) -> put, Shaped curve)
         | Ringed ring -> ring |> Ring.kept text |> Option.map (fun (put, ring) -> put, Ringed ring)
+        | Dialled rack -> rack |> Rack.kept text |> Option.map (fun (put, rack) -> put, Dialled rack)
         | Laid suite -> suite |> Suite.kept text |> Option.map (fun (put, suite) -> put, Laid suite)
         | Volume grip -> grip.Subject |> Fader.kept text |> Option.map (fun (put, fader) -> put, Volume { grip with Subject = fader })
         | Place grip -> grip.Subject |> Perch.kept text |> Option.map (fun (put, perch) -> put, Place { grip with Subject = perch })
@@ -689,6 +795,7 @@ module Hand =
     let asking text hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> None
         | Volume grip -> grip |> Grip.asking (grip.Subject |> Fader.asking (float Stage.sought) text) |> Option.map (fun (asked, grip) -> asked, Volume grip)
@@ -709,6 +816,7 @@ module Hand =
     let heard hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> None
         | Volume grip -> Grip.heard grip |> Option.map (fun fader -> Loudness(fader.Stands * 1.0<dB>))
@@ -726,6 +834,7 @@ module Hand =
     let private moved hand =
         match hand with
         | Shaped _
+        | Dialled _
         | Ringed _
         | Laid _ -> false
         | Volume grip -> grip.Subject.Stands <> float grip.Subject.Written

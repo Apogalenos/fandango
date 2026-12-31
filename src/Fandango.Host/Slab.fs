@@ -38,6 +38,8 @@ type Slab =
         Light: Point
         /// How long ago the notes of the part were struck, in beats, none of them longer than one.
         Struck: float list
+        /// The button that keeps its slider on show, if it has one, and whether it is kept.
+        Tack: (Rect * bool) option
     }
 
 /// <summary>
@@ -79,6 +81,28 @@ module Slab =
         | Corner.Right -> Rect(whole.Width - 46.0, 12.0, 32.0, 30.0)
 
     /// <summary>
+    /// The button that keeps a slider on show, in the right upper corner of a slab or left of what stands there.
+    /// </summary>
+    /// <param name="before">How many buttons stand right of it.</param>
+    /// <param name="size">How large the slab is.</param>
+    /// <returns>Where the button stands on the slab.</returns>
+    /// <example><code>Size(348.0, 116.0) |> Slab.tack 0</code></example>
+    let tack before size =
+        let whole = Rect(size = size)
+        Rect(whole.Width - 46.0 - trailing - breadth * float before, 12.0, 32.0, 30.0)
+
+    /// <summary>
+    /// The room that the button for keeping takes from what stands beside it.
+    /// </summary>
+    /// <param name="slab">The slab.</param>
+    /// <returns>How wide it is, or nought where there is none.</returns>
+    /// <example><code>slab |> Slab.tacked</code></example>
+    let tacked slab =
+        match slab.Tack with
+        | Some _ -> breadth
+        | None -> 0.0
+
+    /// <summary>
     /// A part of the way from one number to another.
     /// </summary>
     /// <param name="from">The first.</param>
@@ -118,8 +142,26 @@ module Slab =
         let face = Typeface(FontFamily.Default, FontStyle.Normal, weight)
         FormattedText(words, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, points, paint)
 
+    let private roomy = Size(404.0, 376.0)
+
+    let private finger = 1.6
+
+    let private lead = 26.0
+
+    let private value = 90.0
+
     /// <summary>
-    /// Where a slab opens: under the line of its number, or over it where there is no room below. It never covers the value.
+    /// How much larger than drawn every slab stands on a page, so that a finger can press what is on it: as large as a finger needs, and smaller only where the page has no room.
+    /// </summary>
+    /// <param name="page">How large the page is.</param>
+    /// <returns>How many times larger, never less than one.</returns>
+    /// <example><code>Size(1148.0, 610.0) |> Slab.enlarged</code></example>
+    let enlarged page =
+        let page = Rect(size = page)
+        min (page.Width / roomy.Width) (page.Height / roomy.Height) |> min finger |> max 1.0
+
+    /// <summary>
+    /// Where a slab opens: under the line of its number, over it where there is no room below, or beside it where there is none above either. It covers the value only on a page too small for all three, and stays where it is while the value grows longer.
     /// </summary>
     /// <param name="size">How large it is.</param>
     /// <param name="ground">The page and the value.</param>
@@ -127,12 +169,19 @@ module Slab =
     /// <example><code>{ Page = Size(600.0, 500.0); Number = Rect(200.0, 90.0, 60.0, 18.0) } |> Slab.beside (Size(348.0, 116.0))</code></example>
     let beside size ground =
         let whole = Rect size
-        let left = ground.Number.Center.X - 0.36 * whole.Width |> min (ground.Page.Width - whole.Width - 10.0) |> max 10.0
+        let left = ground.Number.Left + lead - 0.36 * whole.Width |> min (ground.Page.Width - whole.Width - 10.0) |> max 10.0
         let under = ground.Number.Bottom + 14.0
 
-        match under + whole.Height + 10.0 <= ground.Page.Height with
-        | true -> Rect(Point(left, under), whole.Size)
-        | false -> Rect(Point(left, max 4.0 (ground.Number.Top - whole.Height - 14.0)), whole.Size)
+        let over = ground.Number.Top - whole.Height - 14.0
+        let after, before = max ground.Number.Right (ground.Number.Left + value) + 14.0, ground.Number.Left - whole.Width - 14.0
+        let level = ground.Number.Center.Y - whole.Height / 2.0 |> min (ground.Page.Height - whole.Height - 10.0) |> max 4.0
+
+        match under + whole.Height + 10.0 <= ground.Page.Height, over >= 4.0, after + whole.Width + 10.0 <= ground.Page.Width, before >= 4.0 with
+        | true, _, _, _ -> Rect(Point(left, under), whole.Size)
+        | false, true, _, _ -> Rect(Point(left, over), whole.Size)
+        | false, false, true, _ -> Rect(Point(after, level), whole.Size)
+        | false, false, false, true -> Rect(Point(before, level), whole.Size)
+        | false, false, false, false -> Rect(Point(left, 4.0), whole.Size)
 
     /// <summary>
     /// The place it takes now, on its way out of the value.
@@ -196,6 +245,20 @@ module Slab =
 
             drawing.DrawRectangle(brush strength ink, null, button, 8.0, 8.0)
             drawing |> Icon.drawn 20.0 (brush 1.0 ink) button.Center Icon.Cross
+
+            match slab.Tack with
+            | None -> ()
+            | Some(rect, kept) ->
+                let over = rect.Contains(Point.op_Subtraction (slab.Light, whole.TopLeft))
+
+                let ground, sign =
+                    match kept, over with
+                    | true, _ -> brush 0.9 slab.Colour, brush 1.0 (Color.Parse slab.Tone.Panel)
+                    | false, true -> brush 0.24 ink, brush 1.0 ink
+                    | false, false -> brush 0.10 ink, brush 1.0 ink
+
+                drawing.DrawRectangle(ground, null, rect, 8.0, 8.0)
+                drawing |> Icon.drawn 20.0 sign rect.Center Icon.Pin
 
     /// <summary>
     /// Draws what stands on a button, in the middle of it.

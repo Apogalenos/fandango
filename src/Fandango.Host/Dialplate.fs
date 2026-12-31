@@ -90,7 +90,7 @@ module Dialplate =
         let quiet = Page.paint plate.Slab.Tone.Quiet
         drawing.DrawText(plate.Fader.Title |> lettered 13.0 FontWeight.SemiBold ink, Point(21.0 + leading, 15.0))
         let number = plate.Fader |> Fader.shown |> lettered 23.0 FontWeight.SemiBold ink
-        drawing.DrawText(number, Point(size.Width - 21.0 - trailing - number.Width, 11.0))
+        drawing.DrawText(number, Point(size.Width - 21.0 - trailing - tacked plate.Slab - number.Width, 11.0))
 
         for tick in 0..40 do
             let share = float tick / 40.0

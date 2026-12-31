@@ -39,6 +39,12 @@ type LeverNeeds =
         Clear: unit -> unit
         /// Asks for frames to be drawn.
         Wake: unit -> unit
+        /// Whether the slider of a number is kept on show, or nothing for a number that cannot be.
+        Pinned: Fader -> bool option
+        /// Keeps the slider of a number on show, or no longer.
+        Pin: Fader -> unit
+        /// Whether the finger that was just lifted held a slider in the script, which is no touch of the script itself. It is told once.
+        Spared: unit -> bool
     }
 
 /// <summary>
@@ -46,7 +52,7 @@ type LeverNeeds =
 /// </summary>
 type Lever =
     {
-        /// What it is drawn on, which lies over the whole script.
+        /// What it is drawn on. It is laid over the script and over what stands beside it, so that there is room for a finger.
         View: Control
         /// Whether one is open.
         Busy: unit -> bool
@@ -114,12 +120,19 @@ module Lever =
         let strewn = ref None
         let carried = ref None
         let shoved = ref None
+        let dialled = ref None
+        let handled = ref None
         let shaping = ref (None, None)
         let painting = ref None
         let lifted = ref None
         let pushing = ref None
         let origin = ref None
         let still place = { Motion.resting with Place = place; Aim = place }
+        let near () = Slab.enlarged ground.Bounds.Size
+        let page () = ground.Bounds.Size / near ()
+
+        let where event =
+            (event :> PointerEventArgs).GetPosition ground / near ()
 
         let rects held =
             let from, count = Hand.span held
@@ -136,6 +149,9 @@ module Lever =
             | Shaped _ -> 0.0
             | Ringed ring -> float ring.Turn
             | Laid suite -> float suite.Held
+            | Dialled rack ->
+                let _, fader = Rack.held rack
+                fader |> Fader.along fader.Stands
             | Place _ -> 0.0
 
         let seen held =
@@ -143,6 +159,7 @@ module Lever =
             | Volume _
             | Shaped _
             | Ringed _
+            | Dialled _
             | Laid _
             | Amount _ -> 0.0
             | Note key -> float key.Lowest
@@ -162,6 +179,7 @@ module Lever =
             | Stepped _
             | Shaped _
             | Ringed _
+            | Dialled _
             | Laid _
             | Amount _ -> ()
 
@@ -169,18 +187,19 @@ module Lever =
             match held with
             | Row roll ->
                 gliding := !gliding |> change (float roll.Row)
-                sliding := !sliding |> change (float (Rollplate.leftmost ground.Bounds.Size roll))
+                sliding := !sliding |> change (float (Rollplate.leftmost (page ()) roll))
             | Place grip -> sliding := !sliding |> change (Domeplate.fitted grip.Subject)
             | Volume _
             | Note _
             | Stepped _
             | Shaped _
             | Ringed _
+            | Dialled _
             | Laid _
             | Amount _ -> ()
 
         let placed held =
-            let page = ground.Bounds
+            let page, near = Rect(size = page ()), near ()
 
             match rects held, view.TranslatePoint(Point(0.0, 0.0), ground) |> Option.ofNullable with
             | first :: _, Some corner when first.Bottom > 0.0 && first.Top < view.Bounds.Height ->
@@ -189,7 +208,7 @@ module Lever =
                     | true -> first.Width
                     | false -> min 90.0 first.Width
 
-                let own = first.WithWidth(wide).Translate(Vector(corner.X, corner.Y))
+                let own = Rect((first.X + corner.X) / near, (first.Y + corner.Y) / near, wide / near, first.Height / near)
 
                 match !origin, Hand.placed held with
                 | Some first, true -> Some { Page = page.Size; Number = first }
@@ -261,8 +280,13 @@ module Lever =
 
                     let aim = leaning moved
 
+                    let onward =
+                        match held, moved with
+                        | Dialled before, Dialled after -> before.Held = after.Held
+                        | _, _ -> true
+
                     lean :=
-                        match sprung with
+                        match sprung && onward with
                         | true -> !lean |> Motion.drawn (needs.Clock()) aim
                         | false -> { Motion.resting with Place = aim; Aim = aim; Since = needs.Clock() }
 
@@ -361,7 +385,31 @@ module Lever =
             | Shaped _ -> there, Curveplate.beside there
             | Ringed _ -> there, Ringplate.beside there
             | Laid suite -> there, Suiteplate.beside there suite
+            | Dialled rack -> there, Rackplate.beside there rack
             | Row roll -> { there with Number = !origin |> Option.defaultValue there.Number }, Rollplate.beside there.Page roll
+
+        let tacked held size =
+            let before =
+                match Hand.sharing held with
+                | true -> 1
+                | false -> 0
+
+            held |> Hand.numbered |> Option.bind needs.Pinned |> Option.map (fun kept -> Slab.tack before size, kept)
+
+        let pinning place =
+            match !grip, !grip |> Option.bind placed with
+            | Some held, Some there ->
+                let _, until = seated held there
+
+                match tacked held until.Size with
+                | Some(rect, _) -> rect.Contains(Point.op_Subtraction (place, until.TopLeft))
+                | None -> false
+            | _, _ -> false
+
+        let pin () =
+            keep ()
+            !grip |> Option.bind Hand.numbered |> Option.iter needs.Pin
+            needs.Wake()
 
         let shutting place =
             match !grip, !grip |> Option.bind placed with
@@ -399,7 +447,8 @@ module Lever =
                           Until = until
                           Grown = growth now
                           Light = !light
-                          Struck = struck |> List.map snd }
+                          Struck = struck |> List.map snd
+                          Tack = tacked held until.Size }
 
                     let ringing = struck |> List.choose (fun (key, age) -> key |> Option.map (fun key -> key, age))
 
@@ -468,6 +517,14 @@ module Lever =
                                   Carried = !carried |> Option.map fst
                                   Over = !shoved
                                   Paint = paint }
+                        | Dialled rack ->
+                            Rackplate.drawn
+                                { Slab = slab
+                                  Rack = rack
+                                  Said = said
+                                  Hand = !lean |> Motion.sprung now |> fst |> max 0.0 |> min 1.0
+                                  Over = !handled
+                                  Held = !holding }
                         | Row roll ->
                             let at spring = spring |> Motion.sprung now |> fst
 
@@ -501,7 +558,7 @@ module Lever =
                                   Open = now - !opened }
 
                     Automation.AutomationProperties.SetName(image, $"{Hand.title held} {held |> Hand.shown |> Notation.told (needs.Notation())}")
-                    let whole = ground.Bounds.Size
+                    let whole, near = ground.Bounds.Size, near ()
 
                     image.Source <-
                         { new IImage with
@@ -516,7 +573,9 @@ module Lever =
                             /// <param name="drawing">What is drawn on.</param>
                             /// <param name="_source">The part of it asked for.</param>
                             /// <param name="_target">Where it goes.</param>
-                            member _.Draw(drawing, _source, _target) = print drawing }
+                            member _.Draw(drawing, _source, _target) =
+                                use _ = drawing.PushTransform(Matrix.CreateScale(near, near))
+                                print drawing }
             | None, _ -> ()
 
         let under place =
@@ -550,7 +609,7 @@ module Lever =
 
         let pulled fresh event =
             let event = event :> PointerEventArgs
-            let place = event.GetPosition ground
+            let place = where event
 
             let step =
                 match event.KeyModifiers.HasFlag KeyModifiers.Shift with
@@ -601,6 +660,27 @@ module Lever =
                     keep ()
                 | None, true, _ -> holding := false
                 | _, false, _ -> ()
+            | Some(Dialled rack), Some there when fresh ->
+                keyed := true
+
+                match rack |> Rackplate.touched place there with
+                | Some(Turn.Dial index) ->
+                    move true (Hand.dialling (Rack.holding index))
+                    let _, fader = rack |> Rack.holding index |> Rack.held
+                    dialled := Some(fader |> Fader.along fader.Stands, Point(place.X, place.Y))
+                | Some(Turn.Leaf index) ->
+                    holding := false
+                    move true (Hand.dialling (Rack.holding index))
+                | Some Turn.Resets ->
+                    holding := false
+                    move true Hand.putBack
+                    keep ()
+                | None -> holding := false
+            | Some(Dialled _), Some _ ->
+                !dialled
+                |> Option.iter (fun (first, from) ->
+                    let share = first |> Rackplate.turned (place.X - from.X, from.Y - place.Y)
+                    move true (Hand.dialling (Rack.moved (Fader.pulled step share))))
             | Some(Laid suite), Some there when fresh ->
                 keyed := true
 
@@ -743,7 +823,8 @@ module Lever =
             event.Handled <- true
 
             match event.GetCurrentPoint(image).Properties.IsLeftButtonPressed, !closing with
-            | true, None when shutting (event.GetPosition ground) -> shut ()
+            | true, None when shutting (where event) -> shut ()
+            | true, None when pinning (where event) -> pin ()
             | true, None ->
                 holding := true
                 event.Pointer.Capture image
@@ -752,7 +833,7 @@ module Lever =
             | false, _ -> ())
 
         image.PointerMoved.Add(fun event ->
-            light := event.GetPosition ground
+            light := where event
 
             pointed :=
                 match !grip, !grip |> Option.bind placed with
@@ -779,6 +860,11 @@ module Lever =
                 | Some(Ringed ring), Some there -> ring |> Ringplate.touched !light there
                 | _, _ -> None
 
+            handled :=
+                match !grip, !grip |> Option.bind placed with
+                | Some(Dialled rack), Some there -> rack |> Rackplate.touched !light there
+                | _, _ -> None
+
             needs.Wake()
 
             match !holding with
@@ -799,6 +885,7 @@ module Lever =
                 risen |> Option.iter (fun touch -> move true (Hand.dabbing (Grid.dabbed (Dab.Key touch))))
                 turning := None
                 carried := None
+                dialled := None
                 keep ()
                 needs.Wake()
             | false -> ())
@@ -806,16 +893,21 @@ module Lever =
         image.PointerWheelChanged.Add(fun event ->
             event.Handled <- true
             let turned = sign event.Delta.Y
-            let place = event.GetPosition ground
+            let place = where event
 
             move true (fun held ->
                 match held, turned with
-                | Row roll, _ when roll |> Rollplate.pushed place ground.Bounds.Size -> held |> Hand.nudged false 0 turned
+                | Row roll, _ when roll |> Rollplate.pushed place (page ()) -> held |> Hand.nudged false 0 turned
                 | Row _, 0 -> held
                 | Row _, _ -> held |> Hand.leapt false turned
                 | (Volume _ | Amount _), 0 -> held
                 | (Volume _ | Amount _), _ -> held |> Hand.fading (Fader.stepped Fader.fine (turned * 5))
                 | Place _, _ -> held |> Hand.leapt false turned
+                | Dialled rack, _ ->
+                    match !grip |> Option.bind placed |> Option.bind (fun there -> rack |> Rackplate.touched place there) with
+                    | Some(Turn.Dial index) -> held |> Hand.dialling (Rack.holding index) |> Hand.nudged true (5 * turned) 0
+                    | Some(Turn.Leaf _ | Turn.Resets)
+                    | None -> held
                 | (Shaped _ | Ringed _ | Laid _), _ -> held |> Hand.nudged false 0 turned
                 | Stepped grid, _ when grid.Sort = Notes -> held |> Hand.dabbing (Grid.dabbed (Dab.Octave turned))
                 | Stepped _, _ -> held |> Hand.nudged false 0 turned
@@ -849,6 +941,7 @@ module Lever =
             let event = event :> PointerReleasedEventArgs
 
             match event.InitialPressMouseButton, event.KeyModifiers, area.Selection.IsEmpty with
+            | _, _, _ when needs.Spared() -> ()
             | MouseButton.Left, KeyModifiers.None, true ->
                 match under (event.GetPosition view) with
                 | Some found when openAt false found -> ()
@@ -911,6 +1004,7 @@ module Lever =
                 |> Option.bind Seq.tryHead
                 |> Option.bind Roll.lettered
                 |> Option.iter (fun letter -> turn (Hand.rolling (Roll.played letter)))
+            | Key.K, true, true when !grip |> Option.exists (Hand.numbered >> Option.isSome) -> acts pin
             | Key.T, true, true when !grip |> Option.exists Hand.timed -> turn (Hand.fading (Fader.tapped (needs.Clock())))
             | _, true, true when !grip |> Option.exists Hand.spelt && key.KeyModifiers &&& (KeyModifiers.Control ||| KeyModifiers.Meta) = KeyModifiers.None -> ()
             | _, true, _ -> shut ()
@@ -926,7 +1020,7 @@ module Lever =
                 | "." -> Some Rest
                 | _ -> None
 
-            match !keyed && !grip |> Option.exists (fun held -> Hand.whole held || Hand.sets held) with
+            match !keyed && !grip |> Option.exists (fun held -> Hand.whole held || Hand.sets held || (Hand.numbered held).IsSome) with
             | true -> letters.Handled <- true
             | false -> ()
 

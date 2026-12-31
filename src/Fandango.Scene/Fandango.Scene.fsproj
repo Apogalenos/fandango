@@ -31,6 +31,7 @@
     <Compile Include="Notation.fs" />
     <Compile Include="Fader.fs" />
     <Compile Include="Curve.fs" />
+    <Compile Include="Rack.fs" />
     <Compile Include="Verse.fs" />
     <Compile Include="Groove.fs" />
     <Compile Include="Suite.fs" />
